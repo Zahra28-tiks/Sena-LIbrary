@@ -24,9 +24,9 @@ interface LibraryDatabase {
 }
 
 const DATA_DIR = process.env.VERCEL
-  ? path.join(os.tmpdir(), 'sena-library-data')
+  ? path.join(os.tmpdir(), 'sena-korea-library-data')
   : path.resolve(process.cwd(), 'data');
-const DB_PATH = path.join(DATA_DIR, 'sena-library.json');
+const DB_PATH = path.join(DATA_DIR, 'sena-korea-library.json');
 
 // Signing secret stays in process memory if SESSION_SECRET env var is absent
 const SESSION_SECRET =
@@ -37,12 +37,21 @@ const SESSION_SECRET =
 const DEFAULT_PREFS: ReadingPreferences = {
   fontSize: 18,
   lineHeight: 1.85,
-  theme: 'cream',
+  theme: 'light-blue',
   fontFamily: 'serif',
   readingGuide: false,
 };
 
 let dbCache: LibraryDatabase | null = null;
+
+function normalizeContentFormat(raw: string): Book['contentType'] {
+  if (raw === 'Buku Digital' || raw === 'Monograf' || raw === 'Ensiklopedia' || raw === 'Buku Panduan') {
+    return raw;
+  }
+  if (raw === 'Profil') return 'Monograf';
+  if (raw === 'Kumpulan Fakta') return 'Ensiklopedia';
+  return 'Buku Digital';
+}
 
 function ensureDbLoaded(): LibraryDatabase {
   if (dbCache) {
@@ -57,8 +66,26 @@ function ensureDbLoaded(): LibraryDatabase {
     try {
       const raw = fs.readFileSync(DB_PATH, 'utf-8');
       const parsed = JSON.parse(raw) as Partial<LibraryDatabase>;
+      const seedById = new Map(SEED_BOOKS.map((b) => [b.id, b]));
+      const loadedBooks =
+        Array.isArray(parsed.books) && parsed.books.length > 0
+          ? parsed.books.map((existing) => {
+              const seed = seedById.get(existing.id);
+              const normalizedType = normalizeContentFormat(String(existing.contentType || ''));
+              if (!seed) {
+                return { ...existing, contentType: normalizedType };
+              }
+              return {
+                ...seed,
+                availableCopies: existing.availableCopies ?? seed.availableCopies,
+                totalCopies: existing.totalCopies ?? seed.totalCopies,
+                readCount: existing.readCount ?? seed.readCount,
+              };
+            })
+          : [...SEED_BOOKS];
+
       dbCache = {
-        books: Array.isArray(parsed.books) && parsed.books.length > 0 ? parsed.books : [...SEED_BOOKS],
+        books: loadedBooks,
         users: Array.isArray(parsed.users) ? parsed.users : [],
         loans: Array.isArray(parsed.loans) ? parsed.loans : [],
       };
@@ -268,6 +295,7 @@ export function toggleFavorite(userId: string, bookId: string): { favorites: str
 export function listBooks(filters?: {
   q?: string;
   category?: string;
+  contentType?: string;
   availability?: string;
   accessibility?: string;
   sort?: string;
@@ -283,12 +311,18 @@ export function listBooks(filters?: {
         b.author.toLowerCase().includes(q) ||
         b.isbn.toLowerCase().includes(q) ||
         b.category.toLowerCase().includes(q) ||
-        b.synopsis.toLowerCase().includes(q)
+        (b.koreanName && b.koreanName.toLowerCase().includes(q)) ||
+        b.synopsis.toLowerCase().includes(q) ||
+        b.funFacts.some((f) => f.toLowerCase().includes(q))
     );
   }
 
   if (filters?.category && filters.category !== 'Semua') {
     results = results.filter((b) => b.category === filters.category);
+  }
+
+  if (filters?.contentType && filters.contentType !== 'Semua') {
+    results = results.filter((b) => b.contentType === filters.contentType);
   }
 
   if (filters?.availability === 'available') {

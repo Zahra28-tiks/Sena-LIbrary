@@ -26,29 +26,29 @@ const THEME_STYLES: Record<
   ReadingPreferences['theme'],
   { bg: string; surface: string; text: string; muted: string; border: string; highlight: string }
 > = {
-  cream: {
-    bg: 'bg-[#F8F5EE]',
-    surface: 'bg-[#FBF9F4]',
-    text: 'text-[#1A2B22]',
-    muted: 'text-[#4A5D52]',
-    border: 'border-[#DFDDD2]',
-    highlight: 'bg-[#E9EFE7]',
+  'light-blue': {
+    bg: 'bg-[#F4F9FF]',
+    surface: 'bg-[#FFFFFF]',
+    text: 'text-[#102A43]',
+    muted: 'text-[#486581]',
+    border: 'border-[#D4E4F4]',
+    highlight: 'bg-[#E0F2FE]',
   },
   white: {
     bg: 'bg-[#FFFFFF]',
-    surface: 'bg-[#F8FAF8]',
-    text: 'text-[#17231C]',
-    muted: 'text-[#4A5D52]',
-    border: 'border-[#E2E5E2]',
-    highlight: 'bg-[#EEF3EE]',
+    surface: 'bg-[#F8FAFC]',
+    text: 'text-[#0F172A]',
+    muted: 'text-[#475569]',
+    border: 'border-[#E2E8F0]',
+    highlight: 'bg-[#EFF6FF]',
   },
-  'dark-sage': {
-    bg: 'bg-[#192820]',
-    surface: 'bg-[#21342A]',
-    text: 'text-[#EDF2EC]',
-    muted: 'text-[#B5C6B8]',
-    border: 'border-[#314A3C]',
-    highlight: 'bg-[#294034]',
+  'night-navy': {
+    bg: 'bg-[#0F2137]',
+    surface: 'bg-[#162D4A]',
+    text: 'text-[#F0F7FF]',
+    muted: 'text-[#A6C4E0]',
+    border: 'border-[#26466D]',
+    highlight: 'bg-[#1E3D62]',
   },
 };
 
@@ -60,7 +60,10 @@ export function DigitalReader({
   onSaveProgress,
   onClose,
 }: DigitalReaderProps) {
-  const safeInitial = Math.max(0, Math.min(initialChapterIndex, Math.max(0, book.chapters.length - 1)));
+  const safeInitial = Math.max(
+    0,
+    Math.min(initialChapterIndex, Math.max(0, book.chapters.length - 1))
+  );
   const [chapterIndex, setChapterIndex] = useState(safeInitial);
   const [showToc, setShowToc] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -69,7 +72,7 @@ export function DigitalReader({
 
   const speechSupported = typeof window !== 'undefined' && 'speechSynthesis' in window;
   const currentChapter = book.chapters[chapterIndex] || book.chapters[0];
-  const theme = THEME_STYLES[preferences.theme] || THEME_STYLES.cream;
+  const theme = THEME_STYLES[preferences.theme] || THEME_STYLES['light-blue'];
 
   const progressPercent =
     book.chapters.length > 0
@@ -129,7 +132,6 @@ export function DigitalReader({
 
   return (
     <div className={`min-h-screen ${theme.bg} ${theme.text} transition-colors duration-200`}>
-      {/* Sticky Reader Toolbar */}
       <header className={`sticky top-0 z-40 border-b ${theme.border} ${theme.surface}/95 backdrop-blur-sm`}>
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
@@ -139,7 +141,7 @@ export function DigitalReader({
                 stopSpeech();
                 onClose();
               }}
-              className={`inline-flex items-center gap-1.5 rounded-lg border ${theme.border} px-3 py-2 text-sm font-medium transition-colors hover:opacity-80 whitespace-nowrap shrink-0 cursor-pointer`}
+              className={`inline-flex items-center gap-1.5 rounded-xl border ${theme.border} px-3 py-2 text-sm font-medium transition-colors hover:opacity-80 whitespace-nowrap shrink-0 cursor-pointer`}
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               <span>Tutup</span>
@@ -159,9 +161,9 @@ export function DigitalReader({
               <button
                 type="button"
                 onClick={toggleSpeech}
-                aria-label={isSpeaking ? 'Hentikan suara pembaca' : 'Bacakan bab ini dengan suara'}
-                className={`inline-flex items-center gap-1.5 rounded-lg border ${theme.border} px-3 py-2 text-sm font-medium whitespace-nowrap cursor-pointer ${
-                  isSpeaking ? 'bg-[#214232] text-[#FBF9F4] border-[#214232]' : ''
+                aria-label={isSpeaking ? 'Hentikan suara pembaca' : 'Bacakan bagian ini'}
+                className={`inline-flex items-center gap-1.5 rounded-xl border ${theme.border} px-3 py-2 text-sm font-medium whitespace-nowrap cursor-pointer ${
+                  isSpeaking ? 'bg-[#0284C7] text-white border-[#0284C7]' : ''
                 }`}
               >
                 {isSpeaking ? (
@@ -180,10 +182,10 @@ export function DigitalReader({
                 setShowSettings(false);
               }}
               aria-expanded={showToc}
-              className={`inline-flex items-center gap-1.5 rounded-lg border ${theme.border} px-3 py-2 text-sm font-medium whitespace-nowrap cursor-pointer`}
+              className={`inline-flex items-center gap-1.5 rounded-xl border ${theme.border} px-3 py-2 text-sm font-medium whitespace-nowrap cursor-pointer`}
             >
               <List className="h-4 w-4" aria-hidden="true" />
-              <span className="hidden sm:inline">Daftar Bab</span>
+              <span className="hidden sm:inline">Daftar Bagian</span>
             </button>
 
             <button
@@ -193,7 +195,7 @@ export function DigitalReader({
                 setShowToc(false);
               }}
               aria-expanded={showSettings}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#214232] px-3.5 py-2 text-sm font-medium text-[#FBF9F4] hover:bg-[#183326] whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#102A43] px-3.5 py-2 text-sm font-semibold text-white hover:bg-[#1E4068] whitespace-nowrap cursor-pointer"
             >
               <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
               <span>Tampilan Baca</span>
@@ -202,9 +204,9 @@ export function DigitalReader({
         </div>
 
         {/* Reading Progress Bar */}
-        <div className={`h-1 w-full ${theme.border} bg-black/5`}>
+        <div className="h-1 w-full bg-black/5">
           <div
-            className="h-full bg-[#4E7458] transition-all duration-300"
+            className="h-full bg-[#0284C7] transition-all duration-300"
             style={{ width: `${progressPercent}%` }}
           />
         </div>
@@ -219,14 +221,13 @@ export function DigitalReader({
                   type="button"
                   onClick={() => setShowSettings(false)}
                   aria-label="Tutup pengaturan"
-                  className="rounded-md p-1 hover:bg-black/5 cursor-pointer"
+                  className="rounded-lg p-1 hover:bg-black/5 cursor-pointer"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
 
               <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-                {/* Font Size */}
                 <div>
                   <p className={`text-xs font-medium ${theme.muted}`}>Ukuran Huruf</p>
                   <div className="mt-2 flex items-center gap-2">
@@ -234,7 +235,7 @@ export function DigitalReader({
                       type="button"
                       onClick={() => updatePref('fontSize', Math.max(15, preferences.fontSize - 2))}
                       aria-label="Perkecil huruf"
-                      className={`flex h-10 w-10 items-center justify-center rounded-lg border ${theme.border} cursor-pointer`}
+                      className={`flex h-10 w-10 items-center justify-center rounded-xl border ${theme.border} cursor-pointer`}
                     >
                       <Minus className="h-4 w-4" />
                     </button>
@@ -245,14 +246,13 @@ export function DigitalReader({
                       type="button"
                       onClick={() => updatePref('fontSize', Math.min(26, preferences.fontSize + 2))}
                       aria-label="Perbesar huruf"
-                      className={`flex h-10 w-10 items-center justify-center rounded-lg border ${theme.border} cursor-pointer`}
+                      className={`flex h-10 w-10 items-center justify-center rounded-xl border ${theme.border} cursor-pointer`}
                     >
                       <Plus className="h-4 w-4" />
                     </button>
                   </div>
                 </div>
 
-                {/* Line Height */}
                 <div>
                   <p className={`text-xs font-medium ${theme.muted}`}>Jarak Antarbaris</p>
                   <div className="mt-2 flex gap-1.5">
@@ -265,9 +265,9 @@ export function DigitalReader({
                         key={opt.label}
                         type="button"
                         onClick={() => updatePref('lineHeight', opt.value)}
-                        className={`flex-1 rounded-lg border px-2 py-2 text-xs font-medium cursor-pointer ${
+                        className={`flex-1 rounded-xl border px-2 py-2 text-xs font-medium cursor-pointer ${
                           Math.abs(preferences.lineHeight - opt.value) < 0.05
-                            ? 'border-[#214232] bg-[#214232] text-[#FBF9F4]'
+                            ? 'border-[#0284C7] bg-[#0284C7] text-white'
                             : `${theme.border}`
                         }`}
                       >
@@ -277,14 +277,13 @@ export function DigitalReader({
                   </div>
                 </div>
 
-                {/* Theme */}
                 <div>
                   <p className={`text-xs font-medium ${theme.muted}`}>Warna Latar</p>
                   <div className="mt-2 flex gap-1.5">
                     {[
-                      { id: 'cream', label: 'Krem' },
+                      { id: 'light-blue', label: 'Biru Muda' },
                       { id: 'white', label: 'Putih' },
-                      { id: 'dark-sage', label: 'Malam' },
+                      { id: 'night-navy', label: 'Navy' },
                     ].map((opt) => (
                       <button
                         key={opt.id}
@@ -292,9 +291,9 @@ export function DigitalReader({
                         onClick={() =>
                           updatePref('theme', opt.id as ReadingPreferences['theme'])
                         }
-                        className={`flex-1 rounded-lg border px-2 py-2 text-xs font-medium cursor-pointer ${
+                        className={`flex-1 rounded-xl border px-2 py-2 text-xs font-medium cursor-pointer ${
                           preferences.theme === opt.id
-                            ? 'border-[#214232] bg-[#214232] text-[#FBF9F4]'
+                            ? 'border-[#0284C7] bg-[#0284C7] text-white'
                             : `${theme.border}`
                         }`}
                       >
@@ -304,7 +303,6 @@ export function DigitalReader({
                   </div>
                 </div>
 
-                {/* Font Style & Guide */}
                 <div>
                   <p className={`text-xs font-medium ${theme.muted}`}>Gaya Huruf & Panduan</p>
                   <div className="mt-2 flex gap-1.5">
@@ -313,16 +311,16 @@ export function DigitalReader({
                       onClick={() =>
                         updatePref('fontFamily', preferences.fontFamily === 'serif' ? 'sans' : 'serif')
                       }
-                      className={`flex-1 rounded-lg border px-2.5 py-2 text-xs font-medium cursor-pointer ${theme.border}`}
+                      className={`flex-1 rounded-xl border px-2.5 py-2 text-xs font-medium cursor-pointer ${theme.border}`}
                     >
                       {preferences.fontFamily === 'serif' ? 'Serif' : 'Sans Ramah'}
                     </button>
                     <button
                       type="button"
                       onClick={() => updatePref('readingGuide', !preferences.readingGuide)}
-                      className={`flex-1 rounded-lg border px-2.5 py-2 text-xs font-medium cursor-pointer ${
+                      className={`flex-1 rounded-xl border px-2.5 py-2 text-xs font-medium cursor-pointer ${
                         preferences.readingGuide
-                          ? 'border-[#214232] bg-[#214232] text-[#FBF9F4]'
+                          ? 'border-[#0284C7] bg-[#0284C7] text-white'
                           : `${theme.border}`
                       }`}
                     >
@@ -340,12 +338,12 @@ export function DigitalReader({
           <div className={`border-t ${theme.border} ${theme.surface} px-4 py-4 sm:px-6`}>
             <div className="mx-auto max-w-3xl">
               <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-sm font-semibold">Daftar Bab</h2>
+                <h2 className="text-sm font-semibold">Daftar Bagian</h2>
                 <button
                   type="button"
                   onClick={() => setShowToc(false)}
-                  aria-label="Tutup daftar bab"
-                  className="rounded-md p-1 hover:bg-black/5 cursor-pointer"
+                  aria-label="Tutup daftar bagian"
+                  className="rounded-lg p-1 hover:bg-black/5 cursor-pointer"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -356,9 +354,9 @@ export function DigitalReader({
                     key={ch.id}
                     type="button"
                     onClick={() => changeChapter(idx)}
-                    className={`rounded-lg border px-3.5 py-2.5 text-left text-sm transition-colors cursor-pointer ${
+                    className={`rounded-xl border px-3.5 py-2.5 text-left text-sm transition-colors cursor-pointer ${
                       idx === chapterIndex
-                        ? 'border-[#214232] bg-[#214232] text-[#FBF9F4]'
+                        ? 'border-[#0284C7] bg-[#0284C7] text-white'
                         : `${theme.border} hover:opacity-80`
                     }`}
                   >
@@ -379,9 +377,9 @@ export function DigitalReader({
         <article>
           <header className={`border-b ${theme.border} pb-6`}>
             <p className={`text-xs font-medium uppercase tracking-widest ${theme.muted}`}>
-              {book.author} · {book.category}
+              {book.category} · {book.author}
             </p>
-            <h1 className="mt-2 font-editorial text-2xl font-semibold leading-snug sm:text-3xl">
+            <h1 className="mt-2 font-editorial text-2xl font-bold leading-snug sm:text-3xl">
               {currentChapter?.title}
             </h1>
             <p className={`mt-2 text-xs ${theme.muted}`}>
@@ -406,7 +404,7 @@ export function DigitalReader({
                   tabIndex={preferences.readingGuide ? 0 : undefined}
                   onMouseEnter={() => preferences.readingGuide && setFocusedParagraph(idx)}
                   onFocus={() => preferences.readingGuide && setFocusedParagraph(idx)}
-                  className={`rounded-lg px-3 py-2 transition-colors ${
+                  className={`rounded-xl px-3 py-2 transition-colors ${
                     isHighlighted ? theme.highlight : ''
                   }`}
                 >
@@ -419,17 +417,17 @@ export function DigitalReader({
 
         {/* Chapter Navigation */}
         <nav
-          aria-label="Navigasi bab"
+          aria-label="Navigasi bagian"
           className={`mt-14 flex items-center justify-between gap-4 border-t ${theme.border} pt-6`}
         >
           <button
             type="button"
             disabled={chapterIndex === 0}
             onClick={() => changeChapter(chapterIndex - 1)}
-            className={`inline-flex items-center gap-2 rounded-lg border ${theme.border} px-4 py-2.5 text-sm font-medium disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed`}
+            className={`inline-flex items-center gap-2 rounded-xl border ${theme.border} px-4 py-2.5 text-sm font-medium disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed`}
           >
             <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-            <span>Bab Sebelumnya</span>
+            <span>Sebelumnya</span>
           </button>
 
           <span className={`font-mono text-xs tabular-nums ${theme.muted}`}>
@@ -440,9 +438,9 @@ export function DigitalReader({
             type="button"
             disabled={chapterIndex >= book.chapters.length - 1}
             onClick={() => changeChapter(chapterIndex + 1)}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#214232] px-4 py-2.5 text-sm font-medium text-[#FBF9F4] hover:bg-[#183326] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#102A43] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#1E4068] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
           >
-            <span>Bab Berikutnya</span>
+            <span>Berikutnya</span>
             <ChevronRight className="h-4 w-4" aria-hidden="true" />
           </button>
         </nav>

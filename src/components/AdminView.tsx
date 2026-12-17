@@ -17,6 +17,7 @@ import {
   AdminOverviewResponse,
   Book,
   BookCategory,
+  ContentFormat,
   PublicUser,
 } from '../types/library.ts';
 
@@ -29,12 +30,21 @@ interface AdminViewProps {
 }
 
 const CATEGORIES: BookCategory[] = [
-  'Sastra & Fiksi',
-  'Sains & Ekologi',
-  'Sejarah & Budaya',
-  'Pendidikan & Inklusi',
-  'Pengembangan Diri',
-  'Cerita Anak & Remaja',
+  'K-Pop dan Entertainment',
+  'Korean Food',
+  'Culture and Traditions',
+  'Korean Language',
+  'History',
+  'Tourism',
+  'Lifestyle',
+  'Interesting Facts',
+];
+
+const FORMATS: ContentFormat[] = [
+  'Buku Digital',
+  'Monograf',
+  'Ensiklopedia',
+  'Buku Panduan',
 ];
 
 const ACCESSIBILITY_FEATURES: AccessibilityFeature[] = [
@@ -46,24 +56,29 @@ const ACCESSIBILITY_FEATURES: AccessibilityFeature[] = [
 
 const COVER_PRESETS = [
   {
-    label: 'Lanskap Aksara (Krem & Sage)',
-    url: '/src/assets/images/cover_jejak_aksara_1795659418063.jpg',
-    tone: 'cream-sage' as const,
+    label: 'Seoul Library & Namsan Sky',
+    url: '/src/assets/images/hero_korea_sena_1797462310211.jpg',
+    tone: 'navy-sky' as const,
   },
   {
-    label: 'Botani Nusantara (Hijau Daun)',
-    url: '/src/assets/images/cover_ekologi_nusantara_1795659417907.jpg',
-    tone: 'sand-botanical' as const,
+    label: 'K-Pop Lightstick & Studio',
+    url: '/src/assets/images/korea_kpop_culture_1797462308980.jpg',
+    tone: 'cobalt-cloud' as const,
   },
   {
-    label: 'Arsitektur Cahaya (Batu & Sage)',
-    url: '/src/assets/images/cover_arsitektur_cahaya_1795659419135.jpg',
-    tone: 'mist-editorial' as const,
+    label: 'Korean Food & Banchan',
+    url: '/src/assets/images/korea_food_banchan_1797462310253.jpg',
+    tone: 'sky-ice' as const,
   },
   {
-    label: 'Ruang Inklusi (Geometri Organik)',
-    url: '/src/assets/images/cover_ruang_inklusi_1795659417871.jpg',
-    tone: 'forest-linen' as const,
+    label: 'Hanok & Istana Gyeongbokgung',
+    url: '/src/assets/images/korea_hanok_heritage_1797462309490.jpg',
+    tone: 'navy-sky' as const,
+  },
+  {
+    label: 'Seoul Cafe & Lifestyle',
+    url: '/src/assets/images/korea_lifestyle_cafe_1797462310664.jpg',
+    tone: 'ocean-breeze' as const,
   },
 ];
 
@@ -71,6 +86,8 @@ interface BookFormState {
   title: string;
   author: string;
   category: BookCategory;
+  contentType: ContentFormat;
+  koreanName: string;
   year: number;
   isbn: string;
   publisher: string;
@@ -80,6 +97,10 @@ interface BookFormState {
   coverTone: Book['coverTone'];
   accessibilityFeatures: AccessibilityFeature[];
   synopsis: string;
+  profileFactsText: string;
+  funFactsText: string;
+  sourceLabel: string;
+  sourceUrl: string;
   featured: boolean;
   chapterTitle: string;
   chapterBody: string;
@@ -88,16 +109,22 @@ interface BookFormState {
 const EMPTY_FORM: BookFormState = {
   title: '',
   author: '',
-  category: 'Pendidikan & Inklusi',
+  category: 'K-Pop dan Entertainment',
+  contentType: 'Buku Digital',
+  koreanName: '',
   year: 2026,
   isbn: '',
-  publisher: 'Pustaka Sena',
-  pages: 180,
-  totalCopies: 4,
+  publisher: 'SENA Library Press',
+  pages: 32,
+  totalCopies: 5,
   coverUrl: COVER_PRESETS[0].url,
-  coverTone: 'cream-sage',
+  coverTone: 'navy-sky',
   accessibilityFeatures: ['Teks Besar', 'Struktur Bab Jelas'],
   synopsis: '',
+  profileFactsText: 'Topik: Budaya Korea Selatan\nLokasi Utama: Seoul',
+  funFactsText: '',
+  sourceLabel: 'Korea.net Official',
+  sourceUrl: 'https://www.korea.net/',
   featured: false,
   chapterTitle: 'Bab 1: Pengantar',
   chapterBody: '',
@@ -237,6 +264,8 @@ export function AdminView({
       title: book.title,
       author: book.author,
       category: book.category,
+      contentType: book.contentType,
+      koreanName: book.koreanName || '',
       year: book.year,
       isbn: book.isbn,
       publisher: book.publisher,
@@ -246,8 +275,12 @@ export function AdminView({
       coverTone: book.coverTone,
       accessibilityFeatures: [...book.accessibilityFeatures],
       synopsis: book.synopsis,
+      profileFactsText: book.profileFacts.map((f) => `${f.label}: ${f.value}`).join('\n'),
+      funFactsText: book.funFacts.join('\n'),
+      sourceLabel: book.sources[0]?.label || '',
+      sourceUrl: book.sources[0]?.url || '',
       featured: book.featured,
-      chapterTitle: book.chapters[0]?.title || 'Bab 1: Pengantar',
+      chapterTitle: book.chapters[0]?.title || 'Bagian 1: Pengantar',
       chapterBody: book.chapters[0]?.paragraphs.join('\n\n') || '',
     });
     setBookFormError('');
@@ -265,11 +298,36 @@ export function AdminView({
         .map((p) => p.trim())
         .filter(Boolean);
 
+      const parsedProfileFacts = bookForm.profileFactsText
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .map((line) => {
+          const idx = line.indexOf(':');
+          if (idx > 0) {
+            return { label: line.slice(0, idx).trim(), value: line.slice(idx + 1).trim() };
+          }
+          return { label: 'Info', value: line };
+        })
+        .filter((item) => item.label && item.value);
+
+      const parsedFunFacts = bookForm.funFactsText
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean);
+
+      const parsedSources =
+        bookForm.sourceLabel.trim() && bookForm.sourceUrl.trim()
+          ? [{ label: bookForm.sourceLabel.trim(), url: bookForm.sourceUrl.trim() }]
+          : [];
+
       if (editingBookId) {
         await updateLibraryBook(editingBookId, {
           title: bookForm.title,
           author: bookForm.author,
           category: bookForm.category,
+          contentType: bookForm.contentType,
+          koreanName: bookForm.koreanName,
           year: Number(bookForm.year),
           isbn: bookForm.isbn,
           publisher: bookForm.publisher,
@@ -278,14 +336,19 @@ export function AdminView({
           coverUrl: bookForm.coverUrl,
           accessibilityFeatures: bookForm.accessibilityFeatures,
           synopsis: bookForm.synopsis,
+          profileFacts: parsedProfileFacts,
+          funFacts: parsedFunFacts,
+          sources: parsedSources,
           featured: bookForm.featured,
         });
-        onNotify(`Koleksi "${bookForm.title}" berhasil diperbarui.`);
+        onNotify(`Konten "${bookForm.title}" berhasil diperbarui.`);
       } else {
         await createLibraryBook({
           title: bookForm.title,
           author: bookForm.author,
           category: bookForm.category,
+          contentType: bookForm.contentType,
+          koreanName: bookForm.koreanName,
           year: Number(bookForm.year),
           isbn: bookForm.isbn,
           publisher: bookForm.publisher,
@@ -295,6 +358,9 @@ export function AdminView({
           coverTone: bookForm.coverTone,
           accessibilityFeatures: bookForm.accessibilityFeatures,
           synopsis: bookForm.synopsis,
+          profileFacts: parsedProfileFacts,
+          funFacts: parsedFunFacts,
+          sources: parsedSources,
           featured: bookForm.featured,
           chapters: [
             {
@@ -304,17 +370,17 @@ export function AdminView({
               paragraphs:
                 paragraphs.length > 0
                   ? paragraphs
-                  : [bookForm.synopsis || 'Koleksi digital baru SENA LIBRARY.'],
+                  : [bookForm.synopsis || 'Buku digital Korea Selatan di SENA LIBRARY.'],
             },
           ],
         });
-        onNotify(`Buku "${bookForm.title}" berhasil ditambahkan ke katalog.`);
+        onNotify(`Buku "${bookForm.title}" berhasil ditambahkan ke katalog perpustakaan.`);
       }
       setBookModalOpen(false);
       onBooksChanged();
       await loadOverview();
     } catch (err) {
-      setBookFormError(err instanceof Error ? err.message : 'Gagal menyimpan data buku.');
+      setBookFormError(err instanceof Error ? err.message : 'Gagal menyimpan konten.');
     } finally {
       setBookSaving(false);
     }
@@ -326,9 +392,9 @@ export function AdminView({
       setConfirmDeleteId(null);
       onBooksChanged();
       await loadOverview();
-      onNotify('Buku berhasil dihapus dari katalog.');
+      onNotify('Konten berhasil dihapus dari direktori.');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Gagal menghapus buku.');
+      onNotify(err instanceof Error ? err.message : 'Gagal menghapus konten.');
     }
   };
 
@@ -367,7 +433,7 @@ export function AdminView({
       await returnLibraryLoan(loanId);
       onBooksChanged();
       await loadOverview();
-      onNotify('Pengembalian buku dicatat oleh administrator.');
+      onNotify('Pengembalian koleksi dicatat oleh administrator.');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Gagal mencatat pengembalian.');
     }
@@ -376,26 +442,26 @@ export function AdminView({
   if (!isAdmin) {
     return (
       <section className="mx-auto max-w-lg px-4 py-12 sm:px-6">
-        <div className="rounded-3xl border border-[#E6E0D0] bg-white p-6 shadow-sm sm:p-8">
-          <div className="flex items-center gap-2.5 text-[#1F563E]">
+        <div className="rounded-3xl border border-[#D4E4F4] bg-white p-6 shadow-sm sm:p-8">
+          <div className="flex items-center gap-2.5 text-[#0369A1]">
             <ShieldCheck className="h-5 w-5" aria-hidden="true" />
             <span className="text-sm font-semibold">Panel Pengelola SENA LIBRARY</span>
           </div>
 
           {bootstrap?.needsInitialClaim ? (
             <>
-              <h1 className="mt-3 font-editorial text-2xl font-bold text-[#173326]">
+              <h1 className="mt-3 font-editorial text-2xl font-bold text-[#102A43]">
                 Aktivasi Administrator Pertama
               </h1>
-              <p className="mt-2 text-sm leading-relaxed text-[#456354]">
-                Belum ada akun administrator yang terdaftar. Buat akun pengelola pertama Anda untuk
-                mulai mengelola koleksi buku, anggota, dan peminjaman.
+              <p className="mt-2 text-sm leading-relaxed text-[#486581]">
+                Belum ada akun administrator terdaftar. Buat akun pengelola pertama untuk mulai
+                mengelola artikel Korea Selatan, profil fakta, anggota, dan pinjaman.
               </p>
 
               {authError && (
                 <div
                   role="alert"
-                  className="mt-4 rounded-xl border border-[#E69A7E] bg-[#FCEAE3] px-3.5 py-2.5 text-sm text-[#9B3318]"
+                  className="mt-4 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-3.5 py-2.5 text-sm text-[#B91C1C]"
                 >
                   {authError}
                 </div>
@@ -403,7 +469,7 @@ export function AdminView({
 
               <form onSubmit={handleClaimAdmin} className="mt-5 space-y-4">
                 <div>
-                  <label htmlFor="claim-name" className="block text-sm font-semibold text-[#173326]">
+                  <label htmlFor="claim-name" className="block text-sm font-semibold text-[#102A43]">
                     Nama Pengelola
                   </label>
                   <input
@@ -414,11 +480,11 @@ export function AdminView({
                     value={authName}
                     onChange={(e) => setAuthName(e.target.value)}
                     placeholder="Nama lengkap administrator"
-                    className="mt-1.5 h-11 w-full rounded-xl border border-[#D8D2C2] bg-white px-3.5 text-sm focus:border-[#1F563E] focus:outline-none"
+                    className="mt-1.5 h-11 w-full rounded-xl border border-[#CBDDF0] bg-white px-3.5 text-sm focus:border-[#0284C7] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label htmlFor="claim-email" className="block text-sm font-semibold text-[#173326]">
+                  <label htmlFor="claim-email" className="block text-sm font-semibold text-[#102A43]">
                     Email Administrator
                   </label>
                   <input
@@ -428,13 +494,13 @@ export function AdminView({
                     value={authEmail}
                     onChange={(e) => setAuthEmail(e.target.value)}
                     placeholder="admin@senalibrary.id"
-                    className="mt-1.5 h-11 w-full rounded-xl border border-[#D8D2C2] bg-white px-3.5 text-sm focus:border-[#1F563E] focus:outline-none"
+                    className="mt-1.5 h-11 w-full rounded-xl border border-[#CBDDF0] bg-white px-3.5 text-sm focus:border-[#0284C7] focus:outline-none"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="claim-password"
-                    className="block text-sm font-semibold text-[#173326]"
+                    className="block text-sm font-semibold text-[#102A43]"
                   >
                     Kata Sandi
                   </label>
@@ -446,13 +512,13 @@ export function AdminView({
                     value={authPassword}
                     onChange={(e) => setAuthPassword(e.target.value)}
                     placeholder="Minimal 6 karakter"
-                    className="mt-1.5 h-11 w-full rounded-xl border border-[#D8D2C2] bg-white px-3.5 text-sm focus:border-[#1F563E] focus:outline-none"
+                    className="mt-1.5 h-11 w-full rounded-xl border border-[#CBDDF0] bg-white px-3.5 text-sm focus:border-[#0284C7] focus:outline-none"
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={authLoading}
-                  className="w-full rounded-xl bg-[#1F563E] py-3 text-sm font-semibold text-[#FFFDF7] hover:bg-[#17422F] disabled:opacity-60 cursor-pointer"
+                  className="w-full rounded-xl bg-[#102A43] py-3 text-sm font-semibold text-white hover:bg-[#1E4068] disabled:opacity-60 cursor-pointer"
                 >
                   {authLoading ? 'Mengaktifkan...' : 'Aktifkan Dashboard Administrator'}
                 </button>
@@ -460,17 +526,17 @@ export function AdminView({
             </>
           ) : bootstrap?.envPasscodeConfigured ? (
             <>
-              <h1 className="mt-3 font-editorial text-2xl font-bold text-[#173326]">
+              <h1 className="mt-3 font-editorial text-2xl font-bold text-[#102A43]">
                 Masuk Dashboard Administrator
               </h1>
-              <p className="mt-2 text-sm text-[#456354]">
-                Masukkan passcode administrator untuk mengakses pengelolaan perpustakaan.
+              <p className="mt-2 text-sm text-[#486581]">
+                Masukkan passcode administrator untuk mengakses pengelolaan konten dan anggota.
               </p>
 
               {authError && (
                 <div
                   role="alert"
-                  className="mt-4 rounded-xl border border-[#E69A7E] bg-[#FCEAE3] px-3.5 py-2.5 text-sm text-[#9B3318]"
+                  className="mt-4 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-3.5 py-2.5 text-sm text-[#B91C1C]"
                 >
                   {authError}
                 </div>
@@ -480,7 +546,7 @@ export function AdminView({
                 <div>
                   <label
                     htmlFor="admin-passcode"
-                    className="block text-sm font-semibold text-[#173326]"
+                    className="block text-sm font-semibold text-[#102A43]"
                   >
                     Passcode Administrator
                   </label>
@@ -491,13 +557,13 @@ export function AdminView({
                     value={passcodeInput}
                     onChange={(e) => setPasscodeInput(e.target.value)}
                     placeholder="Masukkan passcode"
-                    className="mt-1.5 h-11 w-full rounded-xl border border-[#D8D2C2] bg-white px-3.5 text-sm focus:border-[#1F563E] focus:outline-none"
+                    className="mt-1.5 h-11 w-full rounded-xl border border-[#CBDDF0] bg-white px-3.5 text-sm focus:border-[#0284C7] focus:outline-none"
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={authLoading}
-                  className="w-full rounded-xl bg-[#1F563E] py-3 text-sm font-semibold text-[#FFFDF7] hover:bg-[#17422F] disabled:opacity-60 cursor-pointer"
+                  className="w-full rounded-xl bg-[#102A43] py-3 text-sm font-semibold text-white hover:bg-[#1E4068] disabled:opacity-60 cursor-pointer"
                 >
                   {authLoading ? 'Memverifikasi...' : 'Masuk dengan Passcode'}
                 </button>
@@ -505,10 +571,10 @@ export function AdminView({
             </>
           ) : (
             <>
-              <h1 className="mt-3 font-editorial text-2xl font-bold text-[#173326]">
+              <h1 className="mt-3 font-editorial text-2xl font-bold text-[#102A43]">
                 Masuk sebagai Administrator
               </h1>
-              <p className="mt-2 text-sm text-[#456354]">
+              <p className="mt-2 text-sm text-[#486581]">
                 Halaman ini khusus pengelola perpustakaan. Masuk dengan email dan kata sandi
                 administrator Anda.
               </p>
@@ -516,7 +582,7 @@ export function AdminView({
               {authError && (
                 <div
                   role="alert"
-                  className="mt-4 rounded-xl border border-[#E69A7E] bg-[#FCEAE3] px-3.5 py-2.5 text-sm text-[#9B3318]"
+                  className="mt-4 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-3.5 py-2.5 text-sm text-[#B91C1C]"
                 >
                   {authError}
                 </div>
@@ -524,7 +590,7 @@ export function AdminView({
 
               <form onSubmit={handleAdminEmailLogin} className="mt-5 space-y-4">
                 <div>
-                  <label htmlFor="adm-email" className="block text-sm font-semibold text-[#173326]">
+                  <label htmlFor="adm-email" className="block text-sm font-semibold text-[#102A43]">
                     Email Administrator
                   </label>
                   <input
@@ -533,11 +599,11 @@ export function AdminView({
                     required
                     value={authEmail}
                     onChange={(e) => setAuthEmail(e.target.value)}
-                    className="mt-1.5 h-11 w-full rounded-xl border border-[#D8D2C2] bg-white px-3.5 text-sm focus:border-[#1F563E] focus:outline-none"
+                    className="mt-1.5 h-11 w-full rounded-xl border border-[#CBDDF0] bg-white px-3.5 text-sm focus:border-[#0284C7] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label htmlFor="adm-pass" className="block text-sm font-semibold text-[#173326]">
+                  <label htmlFor="adm-pass" className="block text-sm font-semibold text-[#102A43]">
                     Kata Sandi
                   </label>
                   <input
@@ -546,13 +612,13 @@ export function AdminView({
                     required
                     value={authPassword}
                     onChange={(e) => setAuthPassword(e.target.value)}
-                    className="mt-1.5 h-11 w-full rounded-xl border border-[#D8D2C2] bg-white px-3.5 text-sm focus:border-[#1F563E] focus:outline-none"
+                    className="mt-1.5 h-11 w-full rounded-xl border border-[#CBDDF0] bg-white px-3.5 text-sm focus:border-[#0284C7] focus:outline-none"
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={authLoading}
-                  className="w-full rounded-xl bg-[#1F563E] py-3 text-sm font-semibold text-[#FFFDF7] hover:bg-[#17422F] disabled:opacity-60 cursor-pointer"
+                  className="w-full rounded-xl bg-[#102A43] py-3 text-sm font-semibold text-white hover:bg-[#1E4068] disabled:opacity-60 cursor-pointer"
                 >
                   {authLoading ? 'Memverifikasi...' : 'Masuk ke Dashboard'}
                 </button>
@@ -570,7 +636,7 @@ export function AdminView({
       !q ||
       b.title.toLowerCase().includes(q) ||
       b.author.toLowerCase().includes(q) ||
-      b.isbn.toLowerCase().includes(q)
+      b.category.toLowerCase().includes(q)
   );
   const filteredMembers = (overview?.members || []).filter(
     (m) => !q || m.name.toLowerCase().includes(q) || m.email.toLowerCase().includes(q)
@@ -585,20 +651,20 @@ export function AdminView({
 
   return (
     <section className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
-      <div className="flex flex-col justify-between gap-4 rounded-3xl border border-[#E6E0D0] bg-gradient-to-r from-[#EFF7F0] via-[#FFFDF7] to-[#FEF8E7] p-6 sm:flex-row sm:items-end sm:p-8">
+      <div className="flex flex-col justify-between gap-4 rounded-3xl border border-[#CBE0F5] bg-gradient-to-r from-[#E0F2FE] via-[#F4F9FF] to-[#FFFFFF] p-6 sm:flex-row sm:items-end sm:p-8">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#1F563E]">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#0369A1]">
             Dashboard Administrator
           </p>
-          <h1 className="mt-1 font-editorial text-3xl font-bold text-[#173326]">
-            Pengelolaan Koleksi & Anggota
+          <h1 className="mt-1 font-editorial text-3xl font-bold text-[#102A43]">
+            Pengelolaan Koleksi Buku, Anggota & Peminjaman
           </h1>
         </div>
 
         <button
           type="button"
           onClick={openCreateBookModal}
-          className="inline-flex items-center gap-2 rounded-xl bg-[#1F563E] px-4 py-2.5 text-sm font-semibold text-[#FFFDF7] hover:bg-[#17422F] whitespace-nowrap cursor-pointer"
+          className="inline-flex items-center gap-2 rounded-xl bg-[#102A43] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#1E4068] whitespace-nowrap cursor-pointer"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
           <span>Tambah Buku Baru</span>
@@ -606,31 +672,28 @@ export function AdminView({
       </div>
 
       {/* 4 KPI Strip */}
-      <div className="mt-6 grid grid-cols-2 divide-y divide-[#E6E0D0] rounded-2xl border border-[#E6E0D0] bg-white sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+      <div className="mt-6 grid grid-cols-2 divide-y divide-[#D4E4F4] rounded-2xl border border-[#D4E4F4] bg-white sm:grid-cols-4 sm:divide-x sm:divide-y-0">
         <div className="p-5">
-          <p className="text-xs font-semibold text-[#456354]">Total Judul Buku</p>
-          <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[#1F563E]">
+          <p className="text-xs font-semibold text-[#486581]">Total Judul Buku</p>
+          <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[#102A43]">
             {overview?.stats.totalTitles ?? books.length}
           </p>
         </div>
         <div className="p-5">
-          <p className="text-xs font-semibold text-[#456354]">Eksemplar Tersedia</p>
-          <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[#1F563E]">
-            {overview?.stats.availableCopies ?? books.reduce((s, b) => s + b.availableCopies, 0)}{' '}
-            <span className="text-sm font-normal text-[#456354]">
-              / {overview?.stats.totalCopies ?? books.reduce((s, b) => s + b.totalCopies, 0)}
-            </span>
+          <p className="text-xs font-semibold text-[#486581]">Total Pembacaan</p>
+          <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[#0284C7]">
+            {overview?.stats.totalReads ?? books.reduce((s, b) => s + b.readCount, 0)}
           </p>
         </div>
         <div className="p-5">
-          <p className="text-xs font-semibold text-[#456354]">Anggota Terdaftar</p>
-          <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[#1F563E]">
+          <p className="text-xs font-semibold text-[#486581]">Anggota Terdaftar</p>
+          <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[#102A43]">
             {overview?.stats.totalMembers ?? 0}
           </p>
         </div>
         <div className="p-5">
-          <p className="text-xs font-semibold text-[#456354]">Peminjaman Aktif</p>
-          <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[#1F563E]">
+          <p className="text-xs font-semibold text-[#486581]">Pinjaman Aktif</p>
+          <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[#0284C7]">
             {overview?.stats.activeLoans ?? 0}
           </p>
         </div>
@@ -638,11 +701,11 @@ export function AdminView({
 
       {/* Tabs & Table Search */}
       <div className="mt-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div role="tablist" aria-label="Menu administrator" className="flex gap-1 rounded-xl bg-[#F3EFE2] p-1">
+        <div role="tablist" aria-label="Menu administrator" className="flex gap-1 rounded-xl bg-[#E0EEFC] p-1">
           {[
             { id: 'books', label: 'Koleksi Buku' },
             { id: 'members', label: 'Anggota' },
-            { id: 'loans', label: 'Peminjaman' },
+            { id: 'loans', label: 'Pinjaman' },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -652,8 +715,8 @@ export function AdminView({
               onClick={() => setActiveTab(tab.id as 'books' | 'members' | 'loans')}
               className={`rounded-lg px-4 py-2 text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                 activeTab === tab.id
-                  ? 'bg-white text-[#173326] shadow-xs'
-                  : 'text-[#456354] hover:text-[#173326]'
+                  ? 'bg-white text-[#102A43] shadow-xs'
+                  : 'text-[#486581] hover:text-[#102A43]'
               }`}
             >
               {tab.label}
@@ -663,7 +726,7 @@ export function AdminView({
 
         <div className="relative w-full sm:w-72">
           <Search
-            className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#456354]"
+            className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#486581]"
             aria-hidden="true"
           />
           <label htmlFor="admin-table-search" className="sr-only">
@@ -675,40 +738,40 @@ export function AdminView({
             value={tableSearch}
             onChange={(e) => setTableSearch(e.target.value)}
             placeholder="Cari di tabel ini..."
-            className="h-10 w-full rounded-xl border border-[#D8D2C2] bg-white pr-3 pl-9 text-sm text-[#173326] focus:border-[#1F563E] focus:outline-none"
+            className="h-10 w-full rounded-xl border border-[#CBDDF0] bg-white pr-3 pl-9 text-sm text-[#102A43] focus:border-[#0284C7] focus:outline-none"
           />
         </div>
       </div>
 
       {/* Tab Content */}
-      <div className="mt-5 overflow-x-auto rounded-2xl border border-[#E6E0D0] bg-white">
+      <div className="mt-5 overflow-x-auto rounded-2xl border border-[#D4E4F4] bg-white">
         {loadingOverview && !overview ? (
-          <div className="p-8 text-center text-sm text-[#456354]">Memuat data dashboard...</div>
+          <div className="p-8 text-center text-sm text-[#486581]">Memuat data dashboard...</div>
         ) : activeTab === 'books' ? (
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-[#E6E0D0] bg-[#FAF6EC] text-xs text-[#456354]">
+            <thead className="border-b border-[#D4E4F4] bg-[#F4F9FF] text-xs text-[#486581]">
               <tr>
-                <th className="px-4 py-3 font-semibold">Judul & Penulis</th>
+                <th className="px-4 py-3 font-semibold">Judul & Format</th>
                 <th className="px-4 py-3 font-semibold">Kategori</th>
-                <th className="px-4 py-3 font-semibold text-right">Stok</th>
+                <th className="px-4 py-3 font-semibold text-right">Fakta</th>
                 <th className="px-4 py-3 font-semibold text-right">Dibaca</th>
                 <th className="px-4 py-3 font-semibold text-right">Aksi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#EFEAE0]">
+            <tbody className="divide-y divide-[#E6F0FA]">
               {filteredBooks.map((book) => (
-                <tr key={book.id} className="hover:bg-[#FFFDF7]">
+                <tr key={book.id} className="hover:bg-[#F4F9FF]">
                   <td className="px-4 py-3">
-                    <p className="font-semibold text-[#173326]">{book.title}</p>
-                    <p className="text-xs text-[#456354]">
-                      {book.author} · <span className="font-mono">{book.isbn}</span>
+                    <p className="font-semibold text-[#102A43]">{book.title}</p>
+                    <p className="text-xs text-[#486581]">
+                      {book.contentType} · {book.author}
                     </p>
                   </td>
-                  <td className="px-4 py-3 text-xs text-[#456354]">{book.category}</td>
-                  <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-[#173326]">
-                    {book.availableCopies} / {book.totalCopies}
+                  <td className="px-4 py-3 text-xs text-[#0369A1] font-medium">{book.category}</td>
+                  <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-[#102A43]">
+                    {book.funFacts.length}
                   </td>
-                  <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-[#456354]">
+                  <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-[#486581]">
                     {book.readCount}
                   </td>
                   <td className="px-4 py-3 text-right">
@@ -717,14 +780,14 @@ export function AdminView({
                         <button
                           type="button"
                           onClick={() => handleDeleteBook(book.id)}
-                          className="rounded-lg bg-[#A13B22] px-2.5 py-1 text-xs font-semibold text-white cursor-pointer"
+                          className="rounded-lg bg-[#B91C1C] px-2.5 py-1 text-xs font-semibold text-white cursor-pointer"
                         >
                           Ya, Hapus
                         </button>
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteId(null)}
-                          className="rounded-lg border border-[#D8D2C2] px-2.5 py-1 text-xs text-[#456354] cursor-pointer"
+                          className="rounded-lg border border-[#CBDDF0] px-2.5 py-1 text-xs text-[#486581] cursor-pointer"
                         >
                           Batal
                         </button>
@@ -735,7 +798,7 @@ export function AdminView({
                           type="button"
                           onClick={() => openEditBookModal(book)}
                           aria-label={`Edit ${book.title}`}
-                          className="rounded-xl border border-[#D8D2C2] p-2 text-[#173326] hover:bg-[#EFF7F0] cursor-pointer"
+                          className="rounded-xl border border-[#CBDDF0] p-2 text-[#102A43] hover:bg-[#E0F2FE] cursor-pointer"
                         >
                           <Edit2 className="h-3.5 w-3.5" />
                         </button>
@@ -743,7 +806,7 @@ export function AdminView({
                           type="button"
                           onClick={() => setConfirmDeleteId(book.id)}
                           aria-label={`Hapus ${book.title}`}
-                          className="rounded-xl border border-[#F0CFC0] p-2 text-[#A13B22] hover:bg-[#FCEAE3] cursor-pointer"
+                          className="rounded-xl border border-[#FECACA] p-2 text-[#B91C1C] hover:bg-[#FEF2F2] cursor-pointer"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -754,8 +817,8 @@ export function AdminView({
               ))}
               {filteredBooks.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center text-sm text-[#456354]">
-                    Tidak ada buku ditemukan.
+                  <td colSpan={5} className="px-4 py-8 text-center text-sm text-[#486581]">
+                    Tidak ada artikel ditemukan.
                   </td>
                 </tr>
               )}
@@ -763,7 +826,7 @@ export function AdminView({
           </table>
         ) : activeTab === 'members' ? (
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-[#E6E0D0] bg-[#FAF6EC] text-xs text-[#456354]">
+            <thead className="border-b border-[#D4E4F4] bg-[#F4F9FF] text-xs text-[#486581]">
               <tr>
                 <th className="px-4 py-3 font-semibold">Nama & Email</th>
                 <th className="px-4 py-3 font-semibold">Peran</th>
@@ -772,46 +835,46 @@ export function AdminView({
                 <th className="px-4 py-3 font-semibold text-right">Kelola</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#EFEAE0]">
+            <tbody className="divide-y divide-[#E6F0FA]">
               {filteredMembers.map((member) => {
                 const isSelf = member.id === currentUser?.id;
                 return (
-                  <tr key={member.id} className="hover:bg-[#FFFDF7]">
+                  <tr key={member.id} className="hover:bg-[#F4F9FF]">
                     <td className="px-4 py-3">
-                      <p className="font-semibold text-[#173326]">{member.name}</p>
-                      <p className="text-xs text-[#456354]">{member.email}</p>
+                      <p className="font-semibold text-[#102A43]">{member.name}</p>
+                      <p className="text-xs text-[#486581]">{member.email}</p>
                     </td>
-                    <td className="px-4 py-3 text-xs text-[#173326]">
+                    <td className="px-4 py-3 text-xs text-[#102A43]">
                       {member.role === 'admin' ? 'Administrator' : 'Anggota'}
                     </td>
                     <td className="px-4 py-3 text-xs font-semibold">
                       <span
                         className={
-                          member.status === 'active' ? 'text-[#1F563E]' : 'text-[#A13B22]'
+                          member.status === 'active' ? 'text-[#0369A1]' : 'text-[#B91C1C]'
                         }
                       >
                         {member.status === 'active' ? 'Aktif' : 'Ditangguhkan'}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-[#173326]">
+                    <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-[#102A43]">
                       {member.activeLoansCount}
                     </td>
                     <td className="px-4 py-3 text-right">
                       {isSelf ? (
-                        <span className="text-xs text-[#456354]">Akun Anda</span>
+                        <span className="text-xs text-[#486581]">Akun Anda</span>
                       ) : (
                         <div className="inline-flex items-center gap-2">
                           <button
                             type="button"
                             onClick={() => handleToggleMemberStatus(member)}
-                            className="rounded-xl border border-[#D8D2C2] px-2.5 py-1.5 text-xs font-semibold text-[#173326] hover:bg-[#EFF7F0] cursor-pointer"
+                            className="rounded-xl border border-[#CBDDF0] px-2.5 py-1.5 text-xs font-semibold text-[#102A43] hover:bg-[#E0F2FE] cursor-pointer"
                           >
                             {member.status === 'active' ? 'Tangguhkan' : 'Aktifkan'}
                           </button>
                           <button
                             type="button"
                             onClick={() => handleToggleMemberRole(member)}
-                            className="rounded-xl border border-[#D8D2C2] px-2.5 py-1.5 text-xs font-medium text-[#456354] hover:bg-[#FDF1CC] cursor-pointer"
+                            className="rounded-xl border border-[#CBDDF0] px-2.5 py-1.5 text-xs font-medium text-[#486581] hover:bg-[#F0F9FF] cursor-pointer"
                           >
                             {member.role === 'admin' ? 'Jadikan Anggota' : 'Jadikan Admin'}
                           </button>
@@ -823,7 +886,7 @@ export function AdminView({
               })}
               {filteredMembers.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center text-sm text-[#456354]">
+                  <td colSpan={5} className="px-4 py-8 text-center text-sm text-[#486581]">
                     Belum ada anggota terdaftar.
                   </td>
                 </tr>
@@ -832,28 +895,28 @@ export function AdminView({
           </table>
         ) : (
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-[#E6E0D0] bg-[#FAF6EC] text-xs text-[#456354]">
+            <thead className="border-b border-[#D4E4F4] bg-[#F4F9FF] text-xs text-[#486581]">
               <tr>
-                <th className="px-4 py-3 font-semibold">Buku</th>
+                <th className="px-4 py-3 font-semibold">Konten</th>
                 <th className="px-4 py-3 font-semibold">Peminjam</th>
                 <th className="px-4 py-3 font-semibold">Jatuh Tempo</th>
                 <th className="px-4 py-3 font-semibold">Status</th>
                 <th className="px-4 py-3 font-semibold text-right">Aksi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#EFEAE0]">
+            <tbody className="divide-y divide-[#E6F0FA]">
               {filteredLoans.map((loan) => (
-                <tr key={loan.id} className="hover:bg-[#FFFDF7]">
-                  <td className="px-4 py-3 font-semibold text-[#173326]">{loan.bookTitle}</td>
+                <tr key={loan.id} className="hover:bg-[#F4F9FF]">
+                  <td className="px-4 py-3 font-semibold text-[#102A43]">{loan.bookTitle}</td>
                   <td className="px-4 py-3">
-                    <p className="text-xs font-semibold text-[#173326]">{loan.userName}</p>
-                    <p className="text-xs text-[#456354]">{loan.userEmail}</p>
+                    <p className="text-xs font-semibold text-[#102A43]">{loan.userName}</p>
+                    <p className="text-xs text-[#486581]">{loan.userEmail}</p>
                   </td>
-                  <td className="px-4 py-3 font-mono text-xs tabular-nums text-[#456354]">
+                  <td className="px-4 py-3 font-mono text-xs tabular-nums text-[#486581]">
                     {new Date(loan.dueAt).toLocaleDateString('id-ID')}
                   </td>
                   <td className="px-4 py-3 text-xs font-semibold">
-                    <span className={loan.status === 'active' ? 'text-[#B4532A]' : 'text-[#1F563E]'}>
+                    <span className={loan.status === 'active' ? 'text-[#B45309]' : 'text-[#0369A1]'}>
                       {loan.status === 'active' ? 'Dipinjam' : 'Dikembalikan'}
                     </span>
                   </td>
@@ -862,20 +925,20 @@ export function AdminView({
                       <button
                         type="button"
                         onClick={() => handleAdminReturnLoan(loan.id)}
-                        className="inline-flex items-center gap-1 rounded-xl border border-[#D8D2C2] px-2.5 py-1.5 text-xs font-semibold text-[#173326] hover:bg-[#EFF7F0] cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded-xl border border-[#CBDDF0] px-2.5 py-1.5 text-xs font-semibold text-[#102A43] hover:bg-[#E0F2FE] cursor-pointer"
                       >
                         <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Tandai Dikembalikan</span>
                       </button>
                     ) : (
-                      <span className="text-xs text-[#456354]">Selesai</span>
+                      <span className="text-xs text-[#486581]">Selesai</span>
                     )}
                   </td>
                 </tr>
               ))}
               {filteredLoans.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center text-sm text-[#456354]">
+                  <td colSpan={5} className="px-4 py-8 text-center text-sm text-[#486581]">
                     Belum ada catatan peminjaman.
                   </td>
                 </tr>
@@ -885,27 +948,27 @@ export function AdminView({
         )}
       </div>
 
-      {/* Add / Edit Book Modal */}
+      {/* Add / Edit Article Modal */}
       {bookModalOpen && (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="book-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#173326]/40 p-4 backdrop-blur-[2px]"
+          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#102A43]/45 p-4 backdrop-blur-[2px]"
         >
-          <div className="my-8 w-full max-w-2xl rounded-3xl border border-[#E6E0D0] bg-[#FFFDF7] p-6 shadow-xl sm:p-8">
+          <div className="my-8 max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-[#D4E4F4] bg-[#F4F9FF] p-6 shadow-xl sm:p-8">
             <div className="flex items-start justify-between gap-4">
               <h2
                 id="book-modal-title"
-                className="font-editorial text-2xl font-bold text-[#173326]"
+                className="font-editorial text-2xl font-bold text-[#102A43]"
               >
-                {editingBookId ? 'Edit Koleksi Buku' : 'Tambah Buku Baru'}
+                {editingBookId ? 'Edit Data Buku Digital' : 'Tambah Buku Digital Korea'}
               </h2>
               <button
                 type="button"
                 onClick={() => setBookModalOpen(false)}
                 aria-label="Tutup form buku"
-                className="rounded-xl p-1.5 text-[#456354] hover:bg-[#EFF7F0] cursor-pointer"
+                className="rounded-xl p-1.5 text-[#486581] hover:bg-[#E0F2FE] cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -914,7 +977,7 @@ export function AdminView({
             {bookFormError && (
               <div
                 role="alert"
-                className="mt-4 rounded-xl border border-[#E69A7E] bg-[#FCEAE3] px-3.5 py-2.5 text-sm text-[#9B3318]"
+                className="mt-4 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-3.5 py-2.5 text-sm text-[#B91C1C]"
               >
                 {bookFormError}
               </div>
@@ -923,7 +986,7 @@ export function AdminView({
             <form onSubmit={handleSaveBook} className="mt-5 space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <label htmlFor="book-title" className="block text-sm font-semibold text-[#173326]">
+                  <label htmlFor="book-title" className="block text-sm font-semibold text-[#102A43]">
                     Judul Buku
                   </label>
                   <input
@@ -932,12 +995,12 @@ export function AdminView({
                     required
                     value={bookForm.title}
                     onChange={(e) => setBookForm({ ...bookForm, title: e.target.value })}
-                    className="mt-1 h-10 w-full rounded-xl border border-[#D8D2C2] bg-white px-3 text-sm focus:border-[#1F563E] focus:outline-none"
+                    className="mt-1 h-10 w-full rounded-xl border border-[#CBDDF0] bg-white px-3 text-sm focus:border-[#0284C7] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label htmlFor="book-author" className="block text-sm font-semibold text-[#173326]">
-                    Penulis
+                  <label htmlFor="book-author" className="block text-sm font-semibold text-[#102A43]">
+                    Penulis / Kurator
                   </label>
                   <input
                     id="book-author"
@@ -945,14 +1008,14 @@ export function AdminView({
                     required
                     value={bookForm.author}
                     onChange={(e) => setBookForm({ ...bookForm, author: e.target.value })}
-                    className="mt-1 h-10 w-full rounded-xl border border-[#D8D2C2] bg-white px-3 text-sm focus:border-[#1F563E] focus:outline-none"
+                    className="mt-1 h-10 w-full rounded-xl border border-[#CBDDF0] bg-white px-3 text-sm focus:border-[#0284C7] focus:outline-none"
                   />
                 </div>
               </div>
 
               <div className="grid gap-4 sm:grid-cols-3">
                 <div>
-                  <label htmlFor="book-cat" className="block text-sm font-semibold text-[#173326]">
+                  <label htmlFor="book-cat" className="block text-sm font-semibold text-[#102A43]">
                     Kategori
                   </label>
                   <select
@@ -961,7 +1024,7 @@ export function AdminView({
                     onChange={(e) =>
                       setBookForm({ ...bookForm, category: e.target.value as BookCategory })
                     }
-                    className="mt-1 h-10 w-full rounded-xl border border-[#D8D2C2] bg-white px-3 text-sm focus:border-[#1F563E] focus:outline-none"
+                    className="mt-1 h-10 w-full rounded-xl border border-[#CBDDF0] bg-white px-3 text-sm focus:border-[#0284C7] focus:outline-none"
                   >
                     {CATEGORIES.map((c) => (
                       <option key={c} value={c}>
@@ -971,22 +1034,67 @@ export function AdminView({
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="book-year" className="block text-sm font-semibold text-[#173326]">
-                    Tahun Terbit
+                  <label htmlFor="book-fmt" className="block text-sm font-semibold text-[#102A43]">
+                    Format
                   </label>
-                  <input
-                    id="book-year"
-                    type="number"
-                    min={1900}
-                    max={2100}
-                    value={bookForm.year}
-                    onChange={(e) => setBookForm({ ...bookForm, year: Number(e.target.value) })}
-                    className="mt-1 h-10 w-full rounded-xl border border-[#D8D2C2] bg-white px-3 text-sm focus:border-[#1F563E] focus:outline-none"
-                  />
+                  <select
+                    id="book-fmt"
+                    value={bookForm.contentType}
+                    onChange={(e) =>
+                      setBookForm({ ...bookForm, contentType: e.target.value as ContentFormat })
+                    }
+                    className="mt-1 h-10 w-full rounded-xl border border-[#CBDDF0] bg-white px-3 text-sm focus:border-[#0284C7] focus:outline-none"
+                  >
+                    {FORMATS.map((f) => (
+                      <option key={f} value={f}>
+                        {f}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div>
-                  <label htmlFor="book-copies" className="block text-sm font-semibold text-[#173326]">
-                    Jumlah Stok
+                  <label htmlFor="book-korean" className="block text-sm font-semibold text-[#102A43]">
+                    Istilah Hangul (Opsional)
+                  </label>
+                  <input
+                    id="book-korean"
+                    type="text"
+                    value={bookForm.koreanName}
+                    onChange={(e) => setBookForm({ ...bookForm, koreanName: e.target.value })}
+                    placeholder="Contoh: 한복 (Hanbok)"
+                    className="mt-1 h-10 w-full rounded-xl border border-[#CBDDF0] bg-white px-3 text-sm focus:border-[#0284C7] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="book-cover" className="block text-sm font-semibold text-[#102A43]">
+                    Gambar Ilustrasi
+                  </label>
+                  <select
+                    id="book-cover"
+                    value={bookForm.coverUrl}
+                    onChange={(e) => {
+                      const preset = COVER_PRESETS.find((p) => p.url === e.target.value);
+                      setBookForm({
+                        ...bookForm,
+                        coverUrl: e.target.value,
+                        coverTone: preset?.tone || 'navy-sky',
+                      });
+                    }}
+                    className="mt-1 h-10 w-full rounded-xl border border-[#CBDDF0] bg-white px-3 text-sm focus:border-[#0284C7] focus:outline-none"
+                  >
+                    {COVER_PRESETS.map((preset) => (
+                      <option key={preset.url} value={preset.url}>
+                        {preset.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="book-copies" className="block text-sm font-semibold text-[#102A43]">
+                    Kuota Pinjam
                   </label>
                   <input
                     id="book-copies"
@@ -997,86 +1105,20 @@ export function AdminView({
                     onChange={(e) =>
                       setBookForm({ ...bookForm, totalCopies: Number(e.target.value) })
                     }
-                    className="mt-1 h-10 w-full rounded-xl border border-[#D8D2C2] bg-white px-3 text-sm focus:border-[#1F563E] focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-3">
-                <div>
-                  <label htmlFor="book-pub" className="block text-sm font-semibold text-[#173326]">
-                    Penerbit
-                  </label>
-                  <input
-                    id="book-pub"
-                    type="text"
-                    value={bookForm.publisher}
-                    onChange={(e) => setBookForm({ ...bookForm, publisher: e.target.value })}
-                    className="mt-1 h-10 w-full rounded-xl border border-[#D8D2C2] bg-white px-3 text-sm focus:border-[#1F563E] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="book-isbn" className="block text-sm font-semibold text-[#173326]">
-                    ISBN
-                  </label>
-                  <input
-                    id="book-isbn"
-                    type="text"
-                    value={bookForm.isbn}
-                    onChange={(e) => setBookForm({ ...bookForm, isbn: e.target.value })}
-                    placeholder="978-623-..."
-                    className="mt-1 h-10 w-full rounded-xl border border-[#D8D2C2] bg-white px-3 text-sm focus:border-[#1F563E] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="book-pages" className="block text-sm font-semibold text-[#173326]">
-                    Halaman
-                  </label>
-                  <input
-                    id="book-pages"
-                    type="number"
-                    min={1}
-                    value={bookForm.pages}
-                    onChange={(e) => setBookForm({ ...bookForm, pages: Number(e.target.value) })}
-                    className="mt-1 h-10 w-full rounded-xl border border-[#D8D2C2] bg-white px-3 text-sm focus:border-[#1F563E] focus:outline-none"
+                    className="mt-1 h-10 w-full rounded-xl border border-[#CBDDF0] bg-white px-3 text-sm focus:border-[#0284C7] focus:outline-none"
                   />
                 </div>
               </div>
 
               <div>
-                <label htmlFor="book-cover" className="block text-sm font-semibold text-[#173326]">
-                  Desain Sampul
-                </label>
-                <select
-                  id="book-cover"
-                  value={bookForm.coverUrl}
-                  onChange={(e) => {
-                    const preset = COVER_PRESETS.find((p) => p.url === e.target.value);
-                    setBookForm({
-                      ...bookForm,
-                      coverUrl: e.target.value,
-                      coverTone: preset?.tone || 'cream-sage',
-                    });
-                  }}
-                  className="mt-1 h-10 w-full rounded-xl border border-[#D8D2C2] bg-white px-3 text-sm focus:border-[#1F563E] focus:outline-none"
-                >
-                  {COVER_PRESETS.map((preset) => (
-                    <option key={preset.url} value={preset.url}>
-                      {preset.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <p className="text-sm font-semibold text-[#173326]">Fitur Aksesibilitas</p>
+                <p className="text-sm font-semibold text-[#102A43]">Dukungan Aksesibilitas</p>
                 <div className="mt-2 flex flex-wrap gap-3">
                   {ACCESSIBILITY_FEATURES.map((feat) => {
                     const checked = bookForm.accessibilityFeatures.includes(feat);
                     return (
                       <label
                         key={feat}
-                        className="inline-flex items-center gap-2 text-sm text-[#3E584A] cursor-pointer"
+                        className="inline-flex items-center gap-2 text-sm text-[#334E68] cursor-pointer"
                       >
                         <input
                           type="checkbox"
@@ -1087,7 +1129,7 @@ export function AdminView({
                               : [...bookForm.accessibilityFeatures, feat];
                             setBookForm({ ...bookForm, accessibilityFeatures: next });
                           }}
-                          className="h-4 w-4 accent-[#1F563E]"
+                          className="h-4 w-4 accent-[#0284C7]"
                         />
                         <span>{feat}</span>
                       </label>
@@ -1097,57 +1139,103 @@ export function AdminView({
               </div>
 
               <div>
-                <label htmlFor="book-synopsis" className="block text-sm font-semibold text-[#173326]">
-                  Sinopsis
+                <label htmlFor="book-synopsis" className="block text-sm font-semibold text-[#102A43]">
+                  Deskripsi Singkat
                 </label>
                 <textarea
                   id="book-synopsis"
-                  rows={3}
+                  rows={2}
                   required
                   value={bookForm.synopsis}
                   onChange={(e) => setBookForm({ ...bookForm, synopsis: e.target.value })}
-                  className="mt-1 w-full rounded-xl border border-[#D8D2C2] bg-white p-3 text-sm focus:border-[#1F563E] focus:outline-none"
+                  className="mt-1 w-full rounded-xl border border-[#CBDDF0] bg-white p-3 text-sm focus:border-[#0284C7] focus:outline-none"
                 />
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="book-profile-facts" className="block text-sm font-semibold text-[#102A43]">
+                    Profil Fakta (1 per baris: Label: Nilai)
+                  </label>
+                  <textarea
+                    id="book-profile-facts"
+                    rows={3}
+                    value={bookForm.profileFactsText}
+                    onChange={(e) => setBookForm({ ...bookForm, profileFactsText: e.target.value })}
+                    placeholder="Asal: Seoul&#10;Era: Dinasti Joseon"
+                    className="mt-1 w-full rounded-xl border border-[#CBDDF0] bg-white p-3 text-sm focus:border-[#0284C7] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="book-fun-facts" className="block text-sm font-semibold text-[#102A43]">
+                    Fun Facts (1 fakta per baris)
+                  </label>
+                  <textarea
+                    id="book-fun-facts"
+                    rows={3}
+                    value={bookForm.funFactsText}
+                    onChange={(e) => setBookForm({ ...bookForm, funFactsText: e.target.value })}
+                    placeholder="Tulis fakta unik baris per baris..."
+                    className="mt-1 w-full rounded-xl border border-[#CBDDF0] bg-white p-3 text-sm focus:border-[#0284C7] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="book-src-label" className="block text-sm font-semibold text-[#102A43]">
+                    Nama Sumber Referensi
+                  </label>
+                  <input
+                    id="book-src-label"
+                    type="text"
+                    value={bookForm.sourceLabel}
+                    onChange={(e) => setBookForm({ ...bookForm, sourceLabel: e.target.value })}
+                    className="mt-1 h-10 w-full rounded-xl border border-[#CBDDF0] bg-white px-3 text-sm focus:border-[#0284C7] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="book-src-url" className="block text-sm font-semibold text-[#102A43]">
+                    URL Referensi (https://...)
+                  </label>
+                  <input
+                    id="book-src-url"
+                    type="url"
+                    value={bookForm.sourceUrl}
+                    onChange={(e) => setBookForm({ ...bookForm, sourceUrl: e.target.value })}
+                    className="mt-1 h-10 w-full rounded-xl border border-[#CBDDF0] bg-white px-3 text-sm focus:border-[#0284C7] focus:outline-none"
+                  />
+                </div>
               </div>
 
               {!editingBookId && (
                 <div>
-                  <label htmlFor="book-chapter" className="block text-sm font-semibold text-[#173326]">
-                    Isi Bab Pertama (untuk Digital Reader)
+                  <label htmlFor="book-chapter" className="block text-sm font-semibold text-[#102A43]">
+                    Isi Bab Pertama E-Book (untuk Digital Reader)
                   </label>
                   <textarea
                     id="book-chapter"
-                    rows={4}
+                    rows={3}
                     value={bookForm.chapterBody}
                     onChange={(e) => setBookForm({ ...bookForm, chapterBody: e.target.value })}
-                    placeholder="Tulis paragraf pembuka buku agar bisa langsung dibaca di Digital Reader..."
-                    className="mt-1 w-full rounded-xl border border-[#D8D2C2] bg-white p-3 text-sm focus:border-[#1F563E] focus:outline-none"
+                    placeholder="Tulis isi bab pembuka buku agar dapat dibaca di Digital Reader..."
+                    className="mt-1 w-full rounded-xl border border-[#CBDDF0] bg-white p-3 text-sm focus:border-[#0284C7] focus:outline-none"
                   />
                 </div>
               )}
 
-              <label className="inline-flex items-center gap-2 text-sm text-[#173326] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={bookForm.featured}
-                  onChange={(e) => setBookForm({ ...bookForm, featured: e.target.checked })}
-                  className="h-4 w-4 accent-[#1F563E]"
-                />
-                <span>Tampilkan di Rekomendasi Hangat Beranda</span>
-              </label>
-
-              <div className="flex justify-end gap-3 border-t border-[#E6E0D0] pt-4">
+              <div className="flex justify-end gap-3 border-t border-[#D4E4F4] pt-4">
                 <button
                   type="button"
                   onClick={() => setBookModalOpen(false)}
-                  className="rounded-xl border border-[#D8D2C2] px-4 py-2.5 text-sm font-semibold text-[#173326] hover:bg-[#EFF7F0] cursor-pointer"
+                  className="rounded-xl border border-[#CBDDF0] px-4 py-2.5 text-sm font-semibold text-[#102A43] hover:bg-[#E0F2FE] cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={bookSaving}
-                  className="rounded-xl bg-[#1F563E] px-5 py-2.5 text-sm font-semibold text-[#FFFDF7] hover:bg-[#17422F] disabled:opacity-60 cursor-pointer"
+                  className="rounded-xl bg-[#102A43] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#1E4068] disabled:opacity-60 cursor-pointer"
                 >
                   {bookSaving ? 'Menyimpan...' : editingBookId ? 'Simpan Perubahan' : 'Simpan Buku'}
                 </button>

@@ -1,6 +1,7 @@
 import {
   AdminOverviewResponse,
   Book,
+  KPopGroupProfile,
   Loan,
   PublicUser,
   ReadingPreferences,
@@ -51,6 +52,7 @@ async function apiRequest<T>(url: string, options: RequestInit = {}): Promise<T>
 export async function fetchBooks(params?: {
   q?: string;
   category?: string;
+  contentType?: string;
   availability?: string;
   accessibility?: string;
   sort?: string;
@@ -58,6 +60,7 @@ export async function fetchBooks(params?: {
   const search = new URLSearchParams();
   if (params?.q) search.set('q', params.q);
   if (params?.category && params.category !== 'Semua') search.set('category', params.category);
+  if (params?.contentType && params.contentType !== 'Semua') search.set('contentType', params.contentType);
   if (params?.availability && params.availability !== 'all') search.set('availability', params.availability);
   if (params?.accessibility && params.accessibility !== 'Semua') search.set('accessibility', params.accessibility);
   if (params?.sort) search.set('sort', params.sort);
@@ -70,6 +73,18 @@ export async function fetchBooks(params?: {
 export async function fetchBookById(id: string): Promise<Book> {
   const data = await apiRequest<{ book: Book }>(`/api/books/${encodeURIComponent(id)}`);
   return data.book;
+}
+
+export async function fetchKPopGroups(): Promise<KPopGroupProfile[]> {
+  const data = await apiRequest<{ groups: KPopGroupProfile[] }>('/api/kpop-groups');
+  return data.groups;
+}
+
+export async function fetchKPopGroupById(id: string): Promise<KPopGroupProfile> {
+  const data = await apiRequest<{ group: KPopGroupProfile }>(
+    `/api/kpop-groups/${encodeURIComponent(id)}`
+  );
+  return data.group;
 }
 
 export async function recordBookRead(id: string, chapterIndex?: number): Promise<void> {

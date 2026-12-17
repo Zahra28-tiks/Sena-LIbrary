@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { X } from 'lucide-react';
 import {
   borrowLibraryBook,
   fetchBookById,
   fetchBooks,
+  fetchKPopGroups,
   fetchUserLoans,
   recordBookRead,
   renewLibraryLoan,
@@ -21,12 +23,15 @@ import { DigitalReader } from './components/DigitalReader.tsx';
 import { FavoritesView } from './components/FavoritesView.tsx';
 import { Footer } from './components/Footer.tsx';
 import { HomeView } from './components/HomeView.tsx';
+import { KPopGroupDetailView } from './components/KPopGroupDetailView.tsx';
 import { LoansView } from './components/LoansView.tsx';
 import { Navbar, NavView } from './components/Navbar.tsx';
 import {
   AccessibilityFeature,
   Book,
   BookCategory,
+  ContentFormat,
+  KPopGroupProfile,
   Loan,
   PublicUser,
   ReadingPreferences,
@@ -35,25 +40,44 @@ import {
 const DEFAULT_READER_PREFS: ReadingPreferences = {
   fontSize: 18,
   lineHeight: 1.85,
-  theme: 'cream',
+  theme: 'light-blue',
   fontFamily: 'serif',
   readingGuide: false,
 };
+
+const REDUCED_MOTION_STORAGE_KEY = 'sena_reduced_motion';
+
+function getInitialReducedMotion(): boolean {
+  try {
+    const saved = window.localStorage.getItem(REDUCED_MOTION_STORAGE_KEY);
+    if (saved === 'true') return true;
+    if (saved === 'false') return false;
+  } catch {
+    // Ignore storage unavailability
+  }
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+}
 
 export default function App() {
   const [activeView, setActiveView] = useState<NavView>('home');
   const [books, setBooks] = useState<Book[]>([]);
   const [booksLoading, setBooksLoading] = useState(true);
+  const [kpopGroups, setKPopGroups] = useState<KPopGroupProfile[]>([]);
+  const [kpopLoading, setKPopLoading] = useState(true);
+
+  // Motion Accessibility State
+  const [reducedMotion, setReducedMotion] = useState<boolean>(getInitialReducedMotion);
 
   // Catalog Filters
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<BookCategory | 'Semua'>('Semua');
-  const [availabilityFilter, setAvailabilityFilter] = useState<'all' | 'available' | 'borrowed'>('all');
+  const [selectedFormat, setSelectedFormat] = useState<ContentFormat | 'Semua'>('Semua');
   const [accessibilityFilter, setAccessibilityFilter] = useState<AccessibilityFeature | 'Semua'>('Semua');
-  const [sortBy, setSortBy] = useState<'newest' | 'title-asc' | 'popular'>('newest');
+  const [sortBy, setSortBy] = useState<'newest' | 'title-asc' | 'popular'>('popular');
 
   // Detail & Reader state
   const [selectedBook, setSelectedBook] = useState<Book | null>(null);
+  const [selectedKPopGroup, setSelectedKPopGroup] = useState<KPopGroupProfile | null>(null);
   const [readerState, setReaderState] = useState<{ book: Book; chapterIndex: number } | null>(null);
 
   // Auth, Favorites, Loans, Preferences
@@ -63,7 +87,7 @@ export default function App() {
   const [readerPrefs, setReaderPrefs] = useState<ReadingPreferences>(DEFAULT_READER_PREFS);
   const [authModalOpen, setAuthModalOpen] = useState(false);
 
-  // Action pending states & quiet notification
+  // Action pending states & notification
   const [detailActionPending, setDetailActionPending] = useState(false);
   const [loanActionPendingId, setLoanActionPendingId] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -71,6 +95,27 @@ export default function App() {
   const notify = useCallback((msg: string) => {
     setToastMessage(msg);
   }, []);
+
+  useEffect(() => {
+    document.documentElement.dataset.reducedMotion = reducedMotion ? 'true' : 'false';
+    try {
+      window.localStorage.setItem(REDUCED_MOTION_STORAGE_KEY, String(reducedMotion));
+    } catch {
+      // Non-blocking storage preference
+    }
+  }, [reducedMotion]);
+
+  const handleToggleReducedMotion = () => {
+    setReducedMotion((prev) => {
+      const next = !prev;
+      notify(
+        next
+          ? 'Mode kurangi animasi diaktifkan untuk kenyamanan mata.'
+          : 'Animasi interaktif ceria diaktifkan kembali.'
+      );
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -94,17 +139,29 @@ export default function App() {
       const list = await fetchBooks();
       setBooks(list);
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Gagal memuat koleksi buku.');
+      notify(err instanceof Error ? err.message : 'Gagal memuat konten Korea Selatan.');
     } finally {
       setBooksLoading(false);
     }
   }, [notify]);
 
+  const loadKPopGroups = useCallback(async () => {
+    setKPopLoading(true);
+    try {
+      const groups = await fetchKPopGroups();
+      setKPopGroups(groups);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Gagal memuat daftar K-Pop Corner.');
+    } finally {
+      setKPopLoading(false);
+    }
+  }, [notify]);
+
   useEffect(() => {
     loadAllBooks();
-  }, [loadAllBooks]);
+    loadKPopGroups();
+  }, [loadAllBooks, loadKPopGroups]);
 
-  // Filtered catalog list (client-side instant responsiveness over fresh server list)
   const filteredBooks = useMemo(() => {
     let list = [...books];
     if (searchQuery.trim()) {
@@ -115,16 +172,16 @@ export default function App() {
           b.author.toLowerCase().includes(q) ||
           b.isbn.toLowerCase().includes(q) ||
           b.category.toLowerCase().includes(q) ||
-          b.synopsis.toLowerCase().includes(q)
+          (b.koreanName && b.koreanName.toLowerCase().includes(q)) ||
+          b.synopsis.toLowerCase().includes(q) ||
+          b.funFacts.some((f) => f.toLowerCase().includes(q))
       );
     }
     if (selectedCategory !== 'Semua') {
       list = list.filter((b) => b.category === selectedCategory);
     }
-    if (availabilityFilter === 'available') {
-      list = list.filter((b) => b.availableCopies > 0);
-    } else if (availabilityFilter === 'borrowed') {
-      list = list.filter((b) => b.availableCopies === 0);
+    if (selectedFormat !== 'Semua') {
+      list = list.filter((b) => b.contentType === selectedFormat);
     }
     if (accessibilityFilter !== 'Semua') {
       list = list.filter((b) => b.accessibilityFeatures.includes(accessibilityFilter));
@@ -137,7 +194,26 @@ export default function App() {
       list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
     }
     return list;
-  }, [books, searchQuery, selectedCategory, availabilityFilter, accessibilityFilter, sortBy]);
+  }, [books, searchQuery, selectedCategory, selectedFormat, accessibilityFilter, sortBy]);
+
+  const relatedBooks = useMemo(() => {
+    if (!selectedBook) return [];
+    const sameCategory = books.filter(
+      (b) => b.id !== selectedBook.id && b.category === selectedBook.category
+    );
+    const others = books.filter(
+      (b) => b.id !== selectedBook.id && b.category !== selectedBook.category
+    );
+    return [...sameCategory, ...others].slice(0, 3);
+  }, [books, selectedBook]);
+
+  const relatedBooksForGroup = useMemo(() => {
+    if (!selectedKPopGroup) return [];
+    const preferred = books.filter((b) => selectedKPopGroup.relatedBookIds.includes(b.id));
+    if (preferred.length >= 3) return preferred.slice(0, 3);
+    const fallback = books.filter((b) => !selectedKPopGroup.relatedBookIds.includes(b.id));
+    return [...preferred, ...fallback].slice(0, 3);
+  }, [books, selectedKPopGroup]);
 
   const favorites = currentUser ? currentUser.favorites : guestFavorites;
 
@@ -167,10 +243,15 @@ export default function App() {
     notify('Anda telah keluar dari akun.');
   };
 
+  const scrollToTopSmooth = () => {
+    window.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' });
+  };
+
   const handleNavigate = (view: NavView) => {
     setSelectedBook(null);
+    setSelectedKPopGroup(null);
     setActiveView(view);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollToTopSmooth();
   };
 
   const handleNavigateCatalogWithCategory = (category?: BookCategory | 'Semua') => {
@@ -178,13 +259,15 @@ export default function App() {
       setSelectedCategory(category);
     }
     setSelectedBook(null);
+    setSelectedKPopGroup(null);
     setActiveView('catalog');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollToTopSmooth();
   };
 
   const handleSelectBook = async (book: Book) => {
+    setSelectedKPopGroup(null);
     setSelectedBook(book);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollToTopSmooth();
     try {
       const fresh = await fetchBookById(book.id);
       setSelectedBook(fresh);
@@ -193,10 +276,20 @@ export default function App() {
     }
   };
 
+  const handleSelectKPopGroup = (group: KPopGroupProfile) => {
+    setSelectedBook(null);
+    setSelectedKPopGroup(group);
+    scrollToTopSmooth();
+  };
+
   const handleOpenReader = async (book: Book, chapterIndex?: number) => {
     const savedChapter = currentUser?.readingProgress?.[book.id]?.chapterIndex ?? 0;
     const startIndex = typeof chapterIndex === 'number' ? chapterIndex : savedChapter;
     setReaderState({ book, chapterIndex: startIndex });
+
+    // Skip server read tracking for synthetic K-Pop group dossiers
+    if (book.id.startsWith('kpop-')) return;
+
     try {
       await recordBookRead(book.id);
       setBooks((prev) =>
@@ -209,7 +302,7 @@ export default function App() {
 
   const handleSaveReaderProgress = useCallback(
     async (bookId: string, chapterIndex: number) => {
-      if (!currentUser) return;
+      if (!currentUser || bookId.startsWith('kpop-')) return;
       try {
         await recordBookRead(bookId, chapterIndex);
         setCurrentUser((prev) =>
@@ -248,8 +341,8 @@ export default function App() {
         const exists = prev.includes(bookId);
         notify(
           exists
-            ? 'Buku dihapus dari daftar favorit sementara.'
-            : 'Buku disimpan ke favorit sementara. Masuk akun untuk menyimpannya permanen.'
+            ? 'Konten dihapus dari daftar favorit sementara.'
+            : 'Konten disimpan ke favorit sementara. Masuk akun untuk menyimpannya permanen.'
         );
         return exists ? prev.filter((id) => id !== bookId) : [...prev, bookId];
       });
@@ -259,7 +352,7 @@ export default function App() {
     try {
       const res = await toggleFavoriteBook(bookId);
       setCurrentUser((prev) => (prev ? { ...prev, favorites: res.favorites } : null));
-      notify(res.added ? 'Buku ditambahkan ke Daftar Favorit.' : 'Buku dihapus dari Daftar Favorit.');
+      notify(res.added ? 'Ditambahkan ke Daftar Favorit.' : 'Dihapus dari Daftar Favorit.');
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Gagal memperbarui favorit.');
     }
@@ -268,7 +361,7 @@ export default function App() {
   const handleBorrowBook = async (bookId: string) => {
     if (!currentUser) {
       setAuthModalOpen(true);
-      notify('Silakan masuk atau daftar anggota terlebih dahulu untuk meminjam buku.');
+      notify('Silakan masuk atau daftar anggota terlebih dahulu untuk meminjam koleksi.');
       return;
     }
 
@@ -282,7 +375,7 @@ export default function App() {
       }
       notify(`Berhasil meminjam "${res.book.title}" selama 7 hari.`);
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Gagal meminjam buku.');
+      notify(err instanceof Error ? err.message : 'Gagal meminjam koleksi.');
     } finally {
       setDetailActionPending(false);
     }
@@ -293,7 +386,7 @@ export default function App() {
     try {
       const res = await renewLibraryLoan(loanId);
       setLoans((prev) => prev.map((l) => (l.id === res.loan.id ? res.loan : l)));
-      notify('Masa peminjaman berhasil diperpanjang 7 hari.');
+      notify('Masa baca berhasil diperpanjang 7 hari.');
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Gagal memperpanjang peminjaman.');
     } finally {
@@ -313,154 +406,211 @@ export default function App() {
           setSelectedBook(res.book);
         }
       }
-      notify('Terima kasih, buku telah berhasil dikembalikan.');
+      notify('Terima kasih, koleksi telah berhasil dikembalikan.');
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Gagal mengembalikan buku.');
+      notify(err instanceof Error ? err.message : 'Gagal mengembalikan koleksi.');
     } finally {
       setDetailActionPending(false);
       setLoanActionPendingId(null);
     }
   };
 
-  // Full-screen distraction-free Digital Reader
-  if (readerState) {
-    return (
-      <DigitalReader
-        book={readerState.book}
-        initialChapterIndex={readerState.chapterIndex}
-        preferences={readerPrefs}
-        onUpdatePreferences={handleUpdateReaderPrefs}
-        onSaveProgress={handleSaveReaderProgress}
-        onClose={() => setReaderState(null)}
-      />
-    );
-  }
-
   const activeLoanForSelected = selectedBook
     ? loans.find((l) => l.bookId === selectedBook.id && l.status === 'active')
     : undefined;
 
+  const viewKey = selectedKPopGroup
+    ? `kpop-${selectedKPopGroup.id}`
+    : selectedBook
+    ? `book-${selectedBook.id}`
+    : activeView;
+
   return (
-    <div className="flex min-h-screen flex-col bg-[#FFFDF7] text-[#173326]">
-      <Navbar
-        activeView={activeView}
-        onNavigate={handleNavigate}
-        currentUser={currentUser}
-        onOpenAuth={() => setAuthModalOpen(true)}
-        onLogout={handleLogout}
-      />
-
-      <main className="flex-1">
-        {selectedBook ? (
-          <BookDetailView
-            book={selectedBook}
-            isFavorite={favorites.includes(selectedBook.id)}
-            activeLoan={activeLoanForSelected}
-            actionPending={detailActionPending}
-            onBack={() => setSelectedBook(null)}
-            onReadBook={handleOpenReader}
-            onBorrowBook={handleBorrowBook}
-            onReturnLoan={handleReturnLoan}
-            onToggleFavorite={handleToggleFavorite}
-          />
-        ) : activeView === 'home' ? (
-          <HomeView
-            books={books}
-            favorites={favorites}
-            activeLoanBookIds={activeLoanBookIds}
-            onNavigateCatalog={handleNavigateCatalogWithCategory}
-            onSelectBook={handleSelectBook}
-            onReadBook={(book) => handleOpenReader(book)}
-            onToggleFavorite={handleToggleFavorite}
-          />
-        ) : activeView === 'catalog' ? (
-          <CatalogView
-            books={filteredBooks}
-            loading={booksLoading}
-            searchQuery={searchQuery}
-            selectedCategory={selectedCategory}
-            availabilityFilter={availabilityFilter}
-            accessibilityFilter={accessibilityFilter}
-            sortBy={sortBy}
-            favorites={favorites}
-            activeLoanBookIds={activeLoanBookIds}
-            onSearchChange={setSearchQuery}
-            onCategoryChange={setSelectedCategory}
-            onAvailabilityChange={setAvailabilityFilter}
-            onAccessibilityChange={setAccessibilityFilter}
-            onSortChange={setSortBy}
-            onResetFilters={() => {
-              setSearchQuery('');
-              setSelectedCategory('Semua');
-              setAvailabilityFilter('all');
-              setAccessibilityFilter('Semua');
-              setSortBy('newest');
-            }}
-            onSelectBook={handleSelectBook}
-            onReadBook={(book) => handleOpenReader(book)}
-            onToggleFavorite={handleToggleFavorite}
-          />
-        ) : activeView === 'favorites' ? (
-          <FavoritesView
+    <MotionConfig reducedMotion={reducedMotion ? 'always' : 'user'}>
+      {readerState ? (
+        <DigitalReader
+          book={readerState.book}
+          initialChapterIndex={readerState.chapterIndex}
+          preferences={readerPrefs}
+          onUpdatePreferences={handleUpdateReaderPrefs}
+          onSaveProgress={handleSaveReaderProgress}
+          onClose={() => setReaderState(null)}
+        />
+      ) : (
+        <div className="flex min-h-screen flex-col bg-[#F4F9FF] text-[#102A43]">
+          <Navbar
+            activeView={activeView}
+            onNavigate={handleNavigate}
             currentUser={currentUser}
-            books={books}
-            favorites={favorites}
-            activeLoanBookIds={activeLoanBookIds}
-            onSelectBook={handleSelectBook}
-            onReadBook={(book) => handleOpenReader(book)}
-            onToggleFavorite={handleToggleFavorite}
-            onExploreCatalog={() => handleNavigate('catalog')}
             onOpenAuth={() => setAuthModalOpen(true)}
+            onLogout={handleLogout}
           />
-        ) : activeView === 'loans' ? (
-          <LoansView
-            currentUser={currentUser}
-            loans={loans}
-            books={books}
-            actionPendingId={loanActionPendingId}
-            onOpenAuth={() => setAuthModalOpen(true)}
-            onExploreCatalog={() => handleNavigate('catalog')}
-            onReadBook={(book) => handleOpenReader(book)}
-            onRenewLoan={handleRenewLoan}
-            onReturnLoan={handleReturnLoan}
+
+          <main className="flex-1">
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={viewKey}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.2, ease: 'easeOut' }}
+              >
+                {selectedKPopGroup ? (
+                  <KPopGroupDetailView
+                    group={selectedKPopGroup}
+                    allGroups={kpopGroups}
+                    relatedBooks={relatedBooksForGroup}
+                    favorites={favorites}
+                    activeLoanBookIds={activeLoanBookIds}
+                    reducedMotion={reducedMotion}
+                    onBack={() => {
+                      setSelectedKPopGroup(null);
+                      scrollToTopSmooth();
+                    }}
+                    onSelectGroup={handleSelectKPopGroup}
+                    onExploreKPopCatalog={() =>
+                      handleNavigateCatalogWithCategory('K-Pop dan Entertainment')
+                    }
+                    onReadAsBook={(syntheticBook, chapterIndex) =>
+                      handleOpenReader(syntheticBook, chapterIndex ?? 0)
+                    }
+                    onSelectBook={handleSelectBook}
+                    onReadBook={(book) => handleOpenReader(book)}
+                    onToggleFavorite={handleToggleFavorite}
+                  />
+                ) : selectedBook ? (
+                  <BookDetailView
+                    book={selectedBook}
+                    relatedBooks={relatedBooks}
+                    favorites={favorites}
+                    activeLoanBookIds={activeLoanBookIds}
+                    isFavorite={favorites.includes(selectedBook.id)}
+                    activeLoan={activeLoanForSelected}
+                    actionPending={detailActionPending}
+                    onBack={() => setSelectedBook(null)}
+                    onSelectBook={handleSelectBook}
+                    onReadBook={handleOpenReader}
+                    onBorrowBook={handleBorrowBook}
+                    onReturnLoan={handleReturnLoan}
+                    onToggleFavorite={handleToggleFavorite}
+                  />
+                ) : activeView === 'home' ? (
+                  <HomeView
+                    books={books}
+                    kpopGroups={kpopGroups}
+                    kpopLoading={kpopLoading}
+                    favorites={favorites}
+                    activeLoanBookIds={activeLoanBookIds}
+                    reducedMotion={reducedMotion}
+                    onToggleReducedMotion={handleToggleReducedMotion}
+                    onNavigateCatalog={handleNavigateCatalogWithCategory}
+                    onSelectBook={handleSelectBook}
+                    onSelectKPopGroup={handleSelectKPopGroup}
+                    onReadBook={(book) => handleOpenReader(book)}
+                    onToggleFavorite={handleToggleFavorite}
+                  />
+                ) : activeView === 'catalog' ? (
+                  <CatalogView
+                    books={filteredBooks}
+                    loading={booksLoading}
+                    searchQuery={searchQuery}
+                    selectedCategory={selectedCategory}
+                    selectedFormat={selectedFormat}
+                    accessibilityFilter={accessibilityFilter}
+                    sortBy={sortBy}
+                    favorites={favorites}
+                    activeLoanBookIds={activeLoanBookIds}
+                    onSearchChange={setSearchQuery}
+                    onCategoryChange={setSelectedCategory}
+                    onFormatChange={setSelectedFormat}
+                    onAccessibilityChange={setAccessibilityFilter}
+                    onSortChange={setSortBy}
+                    onResetFilters={() => {
+                      setSearchQuery('');
+                      setSelectedCategory('Semua');
+                      setSelectedFormat('Semua');
+                      setAccessibilityFilter('Semua');
+                      setSortBy('popular');
+                    }}
+                    onSelectBook={handleSelectBook}
+                    onReadBook={(book) => handleOpenReader(book)}
+                    onToggleFavorite={handleToggleFavorite}
+                  />
+                ) : activeView === 'favorites' ? (
+                  <FavoritesView
+                    currentUser={currentUser}
+                    books={books}
+                    favorites={favorites}
+                    activeLoanBookIds={activeLoanBookIds}
+                    onSelectBook={handleSelectBook}
+                    onReadBook={(book) => handleOpenReader(book)}
+                    onToggleFavorite={handleToggleFavorite}
+                    onExploreCatalog={() => handleNavigate('catalog')}
+                    onOpenAuth={() => setAuthModalOpen(true)}
+                  />
+                ) : activeView === 'loans' ? (
+                  <LoansView
+                    currentUser={currentUser}
+                    loans={loans}
+                    books={books}
+                    actionPendingId={loanActionPendingId}
+                    onOpenAuth={() => setAuthModalOpen(true)}
+                    onExploreCatalog={() => handleNavigate('catalog')}
+                    onReadBook={(book) => handleOpenReader(book)}
+                    onRenewLoan={handleRenewLoan}
+                    onReturnLoan={handleReturnLoan}
+                  />
+                ) : (
+                  <AdminView
+                    currentUser={currentUser}
+                    books={books}
+                    onAdminAuthenticated={handleAuthSuccess}
+                    onBooksChanged={loadAllBooks}
+                    onNotify={notify}
+                  />
+                )}
+              </motion.div>
+            </AnimatePresence>
+          </main>
+
+          <Footer
+            reducedMotion={reducedMotion}
+            onToggleReducedMotion={handleToggleReducedMotion}
+            onNavigate={handleNavigate}
           />
-        ) : (
-          <AdminView
-            currentUser={currentUser}
-            books={books}
-            onAdminAuthenticated={handleAuthSuccess}
-            onBooksChanged={loadAllBooks}
-            onNotify={notify}
+
+          <AuthModal
+            isOpen={authModalOpen}
+            onClose={() => setAuthModalOpen(false)}
+            onSuccess={handleAuthSuccess}
           />
-        )}
-      </main>
 
-      <Footer onNavigate={handleNavigate} />
-
-      <AuthModal
-        isOpen={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
-        onSuccess={handleAuthSuccess}
-      />
-
-      {/* Cheerful Accessible Notification Toast */}
-      {toastMessage && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed right-4 bottom-4 z-50 flex max-w-sm items-center justify-between gap-3 rounded-2xl border border-[#1F563E] bg-[#1F563E] px-4 py-3 text-sm font-medium text-[#FFFDF7] shadow-lg"
-        >
-          <span>{toastMessage}</span>
-          <button
-            type="button"
-            onClick={() => setToastMessage(null)}
-            aria-label="Tutup pemberitahuan"
-            className="rounded-lg p-1 hover:bg-white/15 cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          {/* Cheerful Blue Notification Toast */}
+          <AnimatePresence>
+            {toastMessage && (
+              <motion.div
+                role="status"
+                aria-live="polite"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 12 }}
+                transition={{ duration: 0.2 }}
+                className="fixed right-4 bottom-4 z-50 flex max-w-sm items-center justify-between gap-3 rounded-2xl border border-[#0284C7] bg-[#102A43] px-4 py-3 text-sm font-medium text-white shadow-lg"
+              >
+                <span>{toastMessage}</span>
+                <button
+                  type="button"
+                  onClick={() => setToastMessage(null)}
+                  aria-label="Tutup pemberitahuan"
+                  className="rounded-lg p-1 hover:bg-white/15 cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       )}
-    </div>
+    </MotionConfig>
   );
 }

@@ -27,7 +27,15 @@ import {
   verifyPassword,
   verifySessionToken,
 } from './db.ts';
-import { AccessibilityFeature, BookCategory, PublicUser } from '../src/types/library.ts';
+import { getKPopGroupById, listKPopGroups } from './kpopGroups.ts';
+import {
+  AccessibilityFeature,
+  BookCategory,
+  ContentFormat,
+  ProfileFactItem,
+  PublicUser,
+  ReferenceSource,
+} from '../src/types/library.ts';
 
 dotenv.config();
 
@@ -36,12 +44,21 @@ interface AuthenticatedRequest extends Request {
 }
 
 const VALID_CATEGORIES: BookCategory[] = [
-  'Sastra & Fiksi',
-  'Sains & Ekologi',
-  'Sejarah & Budaya',
-  'Pendidikan & Inklusi',
-  'Pengembangan Diri',
-  'Cerita Anak & Remaja',
+  'K-Pop dan Entertainment',
+  'Korean Food',
+  'Culture and Traditions',
+  'Korean Language',
+  'History',
+  'Tourism',
+  'Lifestyle',
+  'Interesting Facts',
+];
+
+const VALID_FORMATS: ContentFormat[] = [
+  'Buku Digital',
+  'Monograf',
+  'Ensiklopedia',
+  'Buku Panduan',
 ];
 
 const VALID_ACCESSIBILITY: AccessibilityFeature[] = [
@@ -110,15 +127,58 @@ function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
-function isValidCoverUrl(url: string): boolean {
+function isValidHttpUrl(url: string): boolean {
   if (!url) return false;
-  if (url.startsWith('/src/assets/')) return true;
   try {
     const parsed = new URL(url);
     return parsed.protocol === 'https:' || parsed.protocol === 'http:';
   } catch {
     return false;
   }
+}
+
+function isValidCoverUrl(url: string): boolean {
+  if (!url) return false;
+  if (url.startsWith('/src/assets/')) return true;
+  return isValidHttpUrl(url);
+}
+
+function sanitizeProfileFacts(raw: unknown): ProfileFactItem[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(
+      (item): item is { label: string; value: string } =>
+        Boolean(item) &&
+        typeof item.label === 'string' &&
+        typeof item.value === 'string' &&
+        item.label.trim().length > 0 &&
+        item.value.trim().length > 0
+    )
+    .slice(0, 8)
+    .map((item) => ({ label: item.label.trim(), value: item.value.trim() }));
+}
+
+function sanitizeFunFacts(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((f): f is string => typeof f === 'string' && f.trim().length > 0)
+    .slice(0, 10)
+    .map((f) => f.trim());
+}
+
+function sanitizeSources(raw: unknown): ReferenceSource[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(
+      (s): s is { label: string; url: string } =>
+        Boolean(s) &&
+        typeof s.label === 'string' &&
+        typeof s.url === 'string' &&
+        s.label.trim().length > 0 &&
+        isValidHttpUrl(s.url.trim())
+    )
+    .slice(0, 6)
+    .map((s) => ({ label: s.label.trim(), url: s.url.trim() }));
 }
 
 export function createApiApp(): Express {
@@ -192,7 +252,7 @@ export function createApiApp(): Express {
     const sanitized: Record<string, unknown> = {};
     if (typeof fontSize === 'number' && fontSize >= 14 && fontSize <= 28) sanitized.fontSize = fontSize;
     if (typeof lineHeight === 'number' && lineHeight >= 1.4 && lineHeight <= 2.4) sanitized.lineHeight = lineHeight;
-    if (theme === 'cream' || theme === 'white' || theme === 'dark-sage') sanitized.theme = theme;
+    if (theme === 'light-blue' || theme === 'white' || theme === 'night-navy') sanitized.theme = theme;
     if (fontFamily === 'serif' || fontFamily === 'sans') sanitized.fontFamily = fontFamily;
     if (typeof readingGuide === 'boolean') sanitized.readingGuide = readingGuide;
 
@@ -272,21 +332,35 @@ export function createApiApp(): Express {
   app.get('/api/books', (req, res) => {
     const q = typeof req.query.q === 'string' ? req.query.q : undefined;
     const category = typeof req.query.category === 'string' ? req.query.category : undefined;
+    const contentType = typeof req.query.contentType === 'string' ? req.query.contentType : undefined;
     const availability = typeof req.query.availability === 'string' ? req.query.availability : undefined;
     const accessibility = typeof req.query.accessibility === 'string' ? req.query.accessibility : undefined;
     const sort = typeof req.query.sort === 'string' ? req.query.sort : undefined;
 
-    const books = listBooks({ q, category, availability, accessibility, sort });
+    const books = listBooks({ q, category, contentType, availability, accessibility, sort });
     res.json({ books });
   });
 
   app.get('/api/books/:id', (req, res) => {
     const book = getBookById(req.params.id);
     if (!book) {
-      res.status(404).json({ error: 'Buku tidak ditemukan dalam katalog.' });
+      res.status(404).json({ error: 'Konten tidak ditemukan dalam perpustakaan.' });
       return;
     }
     res.json({ book });
+  });
+
+  app.get('/api/kpop-groups', (_req, res) => {
+    res.json({ groups: listKPopGroups() });
+  });
+
+  app.get('/api/kpop-groups/:id', (req, res) => {
+    const group = getKPopGroupById(req.params.id);
+    if (!group) {
+      res.status(404).json({ error: 'Profil grup K-Pop tidak ditemukan.' });
+      return;
+    }
+    res.json({ group });
   });
 
   app.post('/api/books/:id/read', attachAuthIfPresent, (req: AuthenticatedRequest, res) => {
@@ -294,7 +368,7 @@ export function createApiApp(): Express {
       typeof req.body?.chapterIndex === 'number' ? req.body.chapterIndex : undefined;
     const book = recordBookRead(req.params.id, req.authUser?.id, chapterIndex);
     if (!book) {
-      res.status(404).json({ error: 'Buku tidak ditemukan.' });
+      res.status(404).json({ error: 'Konten tidak ditemukan.' });
       return;
     }
     res.json({ ok: true, readCount: book.readCount });
@@ -305,6 +379,8 @@ export function createApiApp(): Express {
       title,
       author,
       category,
+      contentType,
+      koreanName,
       year,
       isbn,
       publisher,
@@ -315,6 +391,9 @@ export function createApiApp(): Express {
       coverTone,
       accessibilityFeatures,
       synopsis,
+      profileFacts,
+      funFacts,
+      sources,
       featured,
       chapters,
     } = req.body ?? {};
@@ -329,14 +408,17 @@ export function createApiApp(): Express {
     }
     const safeCategory: BookCategory = VALID_CATEGORIES.includes(category)
       ? category
-      : 'Pendidikan & Inklusi';
+      : 'Interesting Facts';
+    const safeFormat: ContentFormat = VALID_FORMATS.includes(contentType)
+      ? contentType
+      : 'Buku Digital';
     const safeYear = typeof year === 'number' && year >= 1900 && year <= 2100 ? year : 2026;
-    const safePages = typeof pages === 'number' && pages >= 1 ? pages : 120;
-    const safeCopies = typeof totalCopies === 'number' && totalCopies >= 1 ? Math.min(totalCopies, 200) : 3;
+    const safePages = typeof pages === 'number' && pages >= 1 ? pages : 18;
+    const safeCopies = typeof totalCopies === 'number' && totalCopies >= 1 ? Math.min(totalCopies, 200) : 5;
     const safeCover =
       typeof coverUrl === 'string' && isValidCoverUrl(coverUrl)
         ? coverUrl
-        : '/src/assets/images/cover_jejak_aksara_1795659418063.jpg';
+        : '/src/assets/images/korea_hanok_heritage_1797462309490.jpg';
 
     const safeFeatures: AccessibilityFeature[] = Array.isArray(accessibilityFeatures)
       ? accessibilityFeatures.filter((f: AccessibilityFeature) => VALID_ACCESSIBILITY.includes(f))
@@ -346,52 +428,72 @@ export function createApiApp(): Express {
       Array.isArray(chapters) && chapters.length > 0
         ? chapters.map((ch: { title?: string; paragraphs?: string[] }, idx: number) => ({
             id: `ch-${idx + 1}`,
-            title: typeof ch.title === 'string' && ch.title.trim() ? ch.title.trim() : `Bab ${idx + 1}`,
+            title: typeof ch.title === 'string' && ch.title.trim() ? ch.title.trim() : `Bagian ${idx + 1}`,
             estimatedMinutes: 3,
             paragraphs:
               Array.isArray(ch.paragraphs) && ch.paragraphs.length > 0
                 ? ch.paragraphs.filter((p) => typeof p === 'string' && p.trim().length > 0)
-                : [typeof synopsis === 'string' && synopsis.trim() ? synopsis.trim() : 'Isi bab tersedia untuk dibaca.'],
+                : [typeof synopsis === 'string' && synopsis.trim() ? synopsis.trim() : 'Isi artikel tersedia untuk dibaca.'],
           }))
         : [
             {
               id: 'ch-1',
-              title: 'Bab 1: Pengantar',
+              title: 'Bagian 1: Pengantar',
               estimatedMinutes: 3,
               paragraphs: [
                 typeof synopsis === 'string' && synopsis.trim()
                   ? synopsis.trim()
-                  : 'Buku ini telah ditambahkan ke koleksi digital SENA LIBRARY dan siap diakses oleh seluruh anggota.',
+                  : 'Konten Korea Selatan ini telah ditambahkan ke SENA LIBRARY dan siap dijelajahi.',
               ],
             },
           ];
+
+    const safeProfileFacts = sanitizeProfileFacts(profileFacts);
+    const safeFunFacts = sanitizeFunFacts(funFacts);
+    const safeSources = sanitizeSources(sources);
 
     const created = createBook({
       title: title.trim(),
       author: author.trim(),
       category: safeCategory,
+      contentType: safeFormat,
+      koreanName: typeof koreanName === 'string' && koreanName.trim() ? koreanName.trim() : undefined,
       year: safeYear,
-      isbn: typeof isbn === 'string' && isbn.trim() ? isbn.trim() : `978-623-${Math.floor(100000 + Math.random() * 899999)}`,
-      publisher: typeof publisher === 'string' && publisher.trim() ? publisher.trim() : 'Pustaka Sena',
+      isbn: typeof isbn === 'string' && isbn.trim() ? isbn.trim() : `KR-${Math.floor(100 + Math.random() * 899)}`,
+      publisher: typeof publisher === 'string' && publisher.trim() ? publisher.trim() : 'SENA Korea Desk',
       language: typeof language === 'string' && language.trim() ? language.trim() : 'Bahasa Indonesia',
       pages: safePages,
       totalCopies: safeCopies,
       availableCopies: safeCopies,
       coverUrl: safeCover,
       coverTone:
-        coverTone === 'cream-sage' ||
-        coverTone === 'forest-linen' ||
-        coverTone === 'sand-botanical' ||
-        coverTone === 'mist-editorial'
+        coverTone === 'navy-sky' ||
+        coverTone === 'sky-ice' ||
+        coverTone === 'cobalt-cloud' ||
+        coverTone === 'ocean-breeze'
           ? coverTone
-          : 'cream-sage',
+          : 'navy-sky',
       accessibilityFeatures: safeFeatures.length > 0 ? safeFeatures : ['Teks Besar'],
       synopsis:
         typeof synopsis === 'string' && synopsis.trim()
           ? synopsis.trim()
-          : 'Koleksi bacaan digital inklusif di SENA LIBRARY.',
+          : 'Artikel dan profil budaya Korea Selatan di SENA LIBRARY.',
+      profileFacts:
+        safeProfileFacts.length > 0
+          ? safeProfileFacts
+          : [
+              { label: 'Kategori', value: safeCategory },
+              { label: 'Format', value: safeFormat },
+            ],
+      funFacts: safeFunFacts,
+      sources: safeSources,
       featured: Boolean(featured),
-      chapters: safeChapters,
+      chapters: safeChapters.map((ch, idx) => ({
+        ...ch,
+        title: ch.title.startsWith('Bagian ')
+          ? ch.title.replace(/^Bagian /, 'Bab ')
+          : ch.title || `Bab ${idx + 1}`,
+      })),
     });
 
     res.status(201).json({ book: created });
@@ -403,6 +505,8 @@ export function createApiApp(): Express {
     if (typeof body.title === 'string' && body.title.trim()) patch.title = body.title.trim();
     if (typeof body.author === 'string' && body.author.trim()) patch.author = body.author.trim();
     if (VALID_CATEGORIES.includes(body.category)) patch.category = body.category;
+    if (VALID_FORMATS.includes(body.contentType)) patch.contentType = body.contentType;
+    if (typeof body.koreanName === 'string') patch.koreanName = body.koreanName.trim() || undefined;
     if (typeof body.year === 'number' && body.year >= 1900 && body.year <= 2100) patch.year = body.year;
     if (typeof body.isbn === 'string' && body.isbn.trim()) patch.isbn = body.isbn.trim();
     if (typeof body.publisher === 'string' && body.publisher.trim()) patch.publisher = body.publisher.trim();
@@ -411,6 +515,9 @@ export function createApiApp(): Express {
     if (typeof body.synopsis === 'string' && body.synopsis.trim()) patch.synopsis = body.synopsis.trim();
     if (typeof body.featured === 'boolean') patch.featured = body.featured;
     if (typeof body.coverUrl === 'string' && isValidCoverUrl(body.coverUrl)) patch.coverUrl = body.coverUrl;
+    if (Array.isArray(body.profileFacts)) patch.profileFacts = sanitizeProfileFacts(body.profileFacts);
+    if (Array.isArray(body.funFacts)) patch.funFacts = sanitizeFunFacts(body.funFacts);
+    if (Array.isArray(body.sources)) patch.sources = sanitizeSources(body.sources);
     if (Array.isArray(body.accessibilityFeatures)) {
       patch.accessibilityFeatures = body.accessibilityFeatures.filter((f: AccessibilityFeature) =>
         VALID_ACCESSIBILITY.includes(f)
@@ -419,7 +526,7 @@ export function createApiApp(): Express {
 
     const updated = updateBook(req.params.id, patch);
     if (!updated) {
-      res.status(404).json({ error: 'Buku tidak ditemukan.' });
+      res.status(404).json({ error: 'Artikel tidak ditemukan.' });
       return;
     }
     res.json({ book: updated });
@@ -437,7 +544,7 @@ export function createApiApp(): Express {
   app.post('/api/favorites/:bookId', requireAuth, (req: AuthenticatedRequest, res) => {
     const result = toggleFavorite(req.authUser!.id, req.params.bookId);
     if (!result) {
-      res.status(404).json({ error: 'Buku atau pengguna tidak ditemukan.' });
+      res.status(404).json({ error: 'Artikel atau pengguna tidak ditemukan.' });
       return;
     }
     res.json(result);
@@ -451,7 +558,7 @@ export function createApiApp(): Express {
   app.post('/api/loans', requireAuth, (req: AuthenticatedRequest, res) => {
     const { bookId } = req.body ?? {};
     if (typeof bookId !== 'string' || !bookId) {
-      res.status(400).json({ error: 'ID buku wajib disertakan.' });
+      res.status(400).json({ error: 'ID konten wajib disertakan.' });
       return;
     }
     const result = borrowBook(req.authUser!.id, bookId);

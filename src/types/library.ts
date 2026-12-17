@@ -1,10 +1,14 @@
 export type BookCategory =
-  | 'Sastra & Fiksi'
-  | 'Sains & Ekologi'
-  | 'Sejarah & Budaya'
-  | 'Pendidikan & Inklusi'
-  | 'Pengembangan Diri'
-  | 'Cerita Anak & Remaja';
+  | 'K-Pop dan Entertainment'
+  | 'Korean Food'
+  | 'Culture and Traditions'
+  | 'Korean Language'
+  | 'History'
+  | 'Tourism'
+  | 'Lifestyle'
+  | 'Interesting Facts';
+
+export type ContentFormat = 'Buku Digital' | 'Monograf' | 'Ensiklopedia' | 'Buku Panduan';
 
 export type AccessibilityFeature =
   | 'Ramah Disleksia'
@@ -19,11 +23,23 @@ export interface BookChapter {
   paragraphs: string[];
 }
 
+export interface ProfileFactItem {
+  label: string;
+  value: string;
+}
+
+export interface ReferenceSource {
+  label: string;
+  url: string;
+}
+
 export interface Book {
   id: string;
   title: string;
   author: string;
   category: BookCategory;
+  contentType: ContentFormat;
+  koreanName?: string;
   year: number;
   isbn: string;
   publisher: string;
@@ -32,9 +48,12 @@ export interface Book {
   totalCopies: number;
   availableCopies: number;
   coverUrl: string;
-  coverTone: 'cream-sage' | 'forest-linen' | 'sand-botanical' | 'mist-editorial';
+  coverTone: 'navy-sky' | 'sky-ice' | 'cobalt-cloud' | 'ocean-breeze';
   accessibilityFeatures: AccessibilityFeature[];
   synopsis: string;
+  profileFacts: ProfileFactItem[];
+  funFacts: string[];
+  sources: ReferenceSource[];
   featured: boolean;
   readCount: number;
   chapters: BookChapter[];
@@ -44,7 +63,7 @@ export interface Book {
 export interface ReadingPreferences {
   fontSize: number;
   lineHeight: number;
-  theme: 'cream' | 'white' | 'dark-sage';
+  theme: 'light-blue' | 'white' | 'night-navy';
   fontFamily: 'serif' | 'sans';
   readingGuide: boolean;
 }
@@ -99,3 +118,39 @@ export interface AdminOverviewResponse {
   members: AdminMemberRow[];
   loans: Loan[];
 }
+
+export interface KPopCareerMilestone {
+  year: string;
+  title: string;
+  description: string;
+}
+
+export interface KPopDiscographyItem {
+  year: number;
+  title: string;
+  releaseType: string;
+  highlightTrack: string;
+  note: string;
+}
+
+export interface KPopGroupProfile {
+  id: string;
+  name: string;
+  koreanName: string;
+  debutYear: number;
+  debutDate: string;
+  agency: string;
+  memberCount: string;
+  fandomName: string;
+  tagline: string;
+  summary: string;
+  imageUrl: string;
+  accentGradient: string;
+  profileFacts: ProfileFactItem[];
+  funFacts: string[];
+  careerJourney: KPopCareerMilestone[];
+  discography: KPopDiscographyItem[];
+  sources: ReferenceSource[];
+  relatedBookIds: string[];
+}
+
